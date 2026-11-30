@@ -60,6 +60,7 @@ typedef struct {
     wchar_t  exePath[MAX_PATH];
     wchar_t  cfgPath[MAX_PATH];
     HANDLE   hProc;
+    HANDLE   hJob; // XRAY-ORPHANFIX: kill-on-close job owning the xray child
     DWORD    procId;
     DWORD    lastStartTick;
     BOOL     stopRequested;
@@ -249,6 +250,7 @@ static void PecXrayStopProcess(void)
         CloseHandle(g_xray.hProc);
         PecXrayLockEnter();
         g_xray.hProc = NULL;
+        if (g_xray.hJob) { CloseHandle(g_xray.hJob); g_xray.hJob = NULL; }
         g_xray.procId = 0;
         PecXrayLockLeave();
         PB_WriteAppLog("PecXray: local core stopped");
@@ -434,6 +436,27 @@ static BOOL PecXraySpawn(void)
         return FALSE;
     }
     CloseHandle(pi.hThread);
+    // XRAY-ORPHANFIX: tie the core to a kill-on-close job so a killed/terminated
+    // PEC-App can never leave an orphan xray holding the listen port, which made
+    // every subsequent core spawn exit instantly ("core process exited - restarting").
+    {
+        HANDLE hJob = CreateJobObjectW(NULL, NULL);
+        if (hJob) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
+            ZeroMemory(&lim, sizeof(lim));
+            lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if (SetInformationJobObject(hJob, JobObjectExtendedLimitInformation, &lim, sizeof(lim)) &&
+                AssignProcessToJobObject(hJob, pi.hProcess))
+            {
+                if (g_xray.hJob) CloseHandle(g_xray.hJob);
+                g_xray.hJob = hJob; // owning handle kept alive for the process lifetime
+            }
+            else
+            {
+                CloseHandle(hJob);
+            }
+        }
+    }
     PecXrayLockEnter();
     g_xray.hProc = pi.hProcess;
     g_xray.procId = pi.dwProcessId;
