@@ -37,6 +37,17 @@ static void PecXrayU8W(const char* s, wchar_t* out, int cch)
     if (MultiByteToWideChar(CP_UTF8, 0, s, -1, out, cch) == 0) out[cch - 1] = 0;
 }
 
+/* One VLESS endpoint from the user's Remnawave subscription. The server sends
+ * name/host/port only (never the link or UUID), so this is safe to show in the
+ * UI and to keep in the profile-free runtime state. */
+#define PEC_XRAY_MAX_SERVERS 16
+
+typedef struct {
+    wchar_t name[64];
+    wchar_t host[128];
+    int     port;
+} PecXrayServer;
+
 typedef struct {
     BOOL     enabled;
     wchar_t  version[32];
@@ -57,6 +68,10 @@ typedef struct {
     wchar_t  reason[64];
     wchar_t  note[64];
     int      serverCount;
+    /* Subscription endpoints for the Servers page (serverCount is clamped to
+     * PEC_XRAY_MAX_SERVERS here; the count itself stays unclamped for the UI). */
+    int      listedServers;
+    PecXrayServer servers[PEC_XRAY_MAX_SERVERS];
     DWORD    lastApplyTick;
 } PecXrayState;
 
@@ -95,6 +110,8 @@ typedef struct {
     wchar_t  reason[64];
     wchar_t  note[64];
     int      serverCount;
+    int      listedServers;
+    PecXrayServer servers[PEC_XRAY_MAX_SERVERS];
     DWORD    procId;
 } PecXraySnapshot;
 
@@ -120,6 +137,10 @@ static void PecXrayGetSnapshot(PecXraySnapshot* out)
     lstrcpynW(out->reason, g_xray.reason, 64);
     lstrcpynW(out->note, g_xray.note, 64);
     out->serverCount = g_xray.serverCount;
+    out->listedServers = g_xray.listedServers;
+    for (int i = 0; i < g_xray.listedServers && i < PEC_XRAY_MAX_SERVERS; i++) {
+        out->servers[i] = g_xray.servers[i];
+    }
     PecXrayLockLeave();
 }
 
@@ -431,6 +452,7 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
             PecXrayU8W(json_str(block, "reason", ""), g_xray.reason, 64);
         g_xray.enabled = FALSE;
         g_xray.serverCount = 0;
+        g_xray.listedServers = 0;
         g_xray.note[0] = 0;
         PecXrayLockLeave();
         if (g_xray.hProc) {
@@ -453,13 +475,25 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
         return;
     }
 
-    /* Count subscription servers from the block for the UI status card. */
+    /* Count subscription servers from the block for the UI status card and
+     * keep the first PEC_XRAY_MAX_SERVERS endpoints for the Servers page. */
     int srvCount = 0;
+    PecXrayServer listed[PEC_XRAY_MAX_SERVERS];
+    int listedCount = 0;
     {
         JVal* servers = json_get(block, "servers");
         if (servers && servers->type == J_ARR) {
             JVal* s;
-            for (s = servers->child; s; s = s->next) srvCount++;
+            for (s = servers->child; s; s = s->next) {
+                srvCount++;
+                if (listedCount >= PEC_XRAY_MAX_SERVERS) continue;
+                PecXrayServer* out = &listed[listedCount];
+                ZeroMemory(out, sizeof(*out));
+                PecXrayU8W(json_str(s, "name", ""), out->name, 64);
+                PecXrayU8W(json_str(s, "host", ""), out->host, 128);
+                out->port = (int)json_long(s, "port", 0);
+                if (out->host[0]) listedCount++;
+            }
         }
     }
 
@@ -492,6 +526,8 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
     g_xray.enabled = TRUE;
     g_xray.reason[0] = 0;
     g_xray.serverCount = srvCount;
+    g_xray.listedServers = listedCount;
+    for (int i = 0; i < listedCount; i++) g_xray.servers[i] = listed[i];
     PecXrayLockLeave();
 
     if (cfgChanged) {

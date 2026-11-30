@@ -2147,6 +2147,79 @@ static void RenderEngineLogsTab()
 // -----------------------------------------------------------------------------
 static int g_selectedProxyIdx = 0;
 
+// XRAY-SUBSERVERS-UI-1: the corporate proxy table above only lists profile
+// configs, so the VLESS endpoints from the user's Remnawave subscription were
+// invisible (just a count on the Xray page). They are delivered by the server
+// as name/host/port only, so they can be shown read-only here.
+// The card helpers live further down this file, hence the forward decls.
+static void BeginStatusCard(const char* id, ImVec2 size);
+static void EndStatusCard();
+static void CardTitle(const char* title);
+static void CardKV(const char* key, const char* value);
+
+static void RenderSubscriptionServersSection()
+{
+    PecXraySnapshot xr;
+    PecXrayGetSnapshot(&xr);
+    if (!xr.enabled && !xr.running) return;
+
+    ImGui::Spacing();
+    ImGui::Spacing();
+
+    float h = 96.0f + (float)(xr.listedServers > 4 ? 4 : xr.listedServers) * 24.0f;
+    BeginStatusCard("srvSubCard", ImVec2(ImGui::GetContentRegionAvail().x, h));
+    CardTitle(T(S_SRV_SUB_HEADER));
+
+    if (xr.listedServers <= 0) {
+        char cnt[32];
+        snprintf(cnt, sizeof(cnt), "%d", xr.serverCount);
+        CardKV(T(S_XRAY_SERVERS), cnt);
+        ImGui::Spacing();
+        ImGui::TextColored(PecTheme::TextMuted, "%s", T(S_SRV_SUB_HINT));
+        EndStatusCard();
+        return;
+    }
+
+    ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
+                            ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_Resizable;
+    if (ImGui::BeginTable("SubServersTable", 4, flags)) {
+        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 34.0f);
+        ImGui::TableSetupColumn(T(S_COL_NAME), ImGuiTableColumnFlags_WidthStretch, 1.4f);
+        ImGui::TableSetupColumn(T(S_COL_ADDR), ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn(T(S_COL_STATUS), ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableHeadersRow();
+
+        for (int i = 0; i < xr.listedServers; i++) {
+            const PecXrayServer* s = &xr.servers[i];
+            bool primary = (i == 0);
+            ImGui::TableNextRow();
+
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextColored(PecTheme::TextMuted, "%d", i + 1);
+
+            ImGui::TableSetColumnIndex(1);
+            ImGui::TextUnformatted(s->name[0] ? WToUtf8(s->name).c_str() : "—");
+
+            ImGui::TableSetColumnIndex(2);
+            std::string endpoint = WToUtf8(s->host) + ":" + std::to_string(s->port);
+            ImGui::TextUnformatted(endpoint.c_str());
+
+            ImGui::TableSetColumnIndex(3);
+            RenderPill(primary ? T(S_SRV_SUB_ROLE_PRIMARY) : T(S_SRV_SUB_FAILOVER),
+                primary ? ImVec4(0.08f, 0.28f, 0.18f, 1.0f) : PecTheme::FrameBg,
+                primary ? PecTheme::SuccessDirect : PecTheme::TextMuted);
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::PushStyleColor(ImGuiCol_Text, PecTheme::TextMuted);
+    ImGui::SetWindowFontScale(0.85f);
+    ImGui::TextUnformatted(T(S_SRV_SUB_HINT));
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::PopStyleColor();
+    EndStatusCard();
+}
+
 static void RenderProxiesTab()
 {
     ProfileLock lock;
@@ -2287,6 +2360,7 @@ static void RenderProxiesTab()
         ImGui::EndTable();
     }
 
+    RenderSubscriptionServersSection();
 
     if (ImGui::BeginPopupModal("DeleteProxyConfirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("%s", T(S_CONFIRM_DEL_PROXY_MSG));

@@ -76,6 +76,8 @@ enum {
     S_XRAY_PAGE_TITLE, S_XRAY_STATUS_CARD, S_XRAY_SUB_CARD, S_XRAY_DETAIL_CARD,
     S_XRAY_IDLE_HINT, S_XRAY_LISTEN, S_XRAY_PID,
     S_XRAY_RNF_SERVER_OFF, S_XRAY_RNF_NOAUTH,
+    /* XRAY-SUBSERVERS-UI-1: subscription endpoints on the Servers page */
+    S_SRV_SUB_HEADER, S_SRV_SUB_HINT, S_SRV_SUB_ROLE_PRIMARY, S_SRV_SUB_FAILOVER,
     S_COUNT
 };
 
@@ -380,6 +382,10 @@ static const wchar_t* const g_strings[S_COUNT][3] = {
     /* S_XRAY_PID              */ { L"PID процесса", L"Process PID", L"进程 PID" },
     /* S_XRAY_RNF_SERVER_OFF   */ { L"Xray-режим выключен администратором", L"Xray mode disabled by administrator", L"管理员已禁用 Xray 模式" },
     /* S_XRAY_RNF_NOAUTH       */ { L"Нет доступа по политике AD", L"Not authorized by AD policy", L"AD 策略未授权" },
+    /* S_SRV_SUB_HEADER        */ { L"Серверы вашей подписки Xray", L"Your Xray subscription servers", L"您的 Xray 订阅服务器" },
+    /* S_SRV_SUB_HINT          */ { L"Управляется сервером PEC. Первый сервер основной, остальные \u2014 резервные.", L"Managed by the PEC server. The first server is primary, the rest are failover targets.", L"由 PEC 服务器管理。第一个服务器为主服务器，其余为备用服务器。" },
+    /* S_SRV_SUB_ROLE_PRIMARY  */ { L"основной", L"primary", L"主" },
+    /* S_SRV_SUB_FAILOVER      */ { L"резервный", L"failover", L"备用" },
 };
 
 #ifdef __cplusplus
