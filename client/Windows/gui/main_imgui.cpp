@@ -1090,199 +1090,7 @@ static void OpenProxyModal(int cfgIdx = -1)
     g_openProxyModal = true;
 }
 
-// -----------------------------------------------------------------------------
-// Shield Logo & Top Header Banner
-// -----------------------------------------------------------------------------
-static void RenderShieldBadge(float size = 28.0f)
-{
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-    float s = size / 128.0f;
 
-    auto SX = [pos, s](float x) { return pos.x + x * s; };
-    auto SY = [pos, s](float y) { return pos.y + y * s; };
-
-    // 1. Background squircle matching extension/icon.svg (rect 4,4 to 124,124 rx=28)
-    ImU32 bgCol = ImGui::ColorConvertFloat4ToU32(PecTheme::CardBg);
-    ImU32 borderCol = ImGui::ColorConvertFloat4ToU32(PecTheme::HoverAccent);
-    drawList->AddRectFilled(ImVec2(SX(4.0f), SY(4.0f)), ImVec2(SX(124.0f), SY(124.0f)), bgCol, 28.0f * s);
-    drawList->AddRect(ImVec2(SX(4.0f), SY(4.0f)), ImVec2(SX(124.0f), SY(124.0f)), borderCol, 28.0f * s, 0, 1.8f * s);
-
-    // 2. Corporate Shield (M64 21 L100 37 C100 73 82 96 64 107 C46 96 28 73 28 37 Z)
-    ImVec2 shieldPts[] = {
-        ImVec2(SX(64.0f),  SY(21.0f)),
-        ImVec2(SX(100.0f), SY(37.0f)),
-        ImVec2(SX(100.0f), SY(58.0f)),
-        ImVec2(SX(92.0f),  SY(78.0f)),
-        ImVec2(SX(80.0f),  SY(94.0f)),
-        ImVec2(SX(64.0f),  SY(107.0f)),
-        ImVec2(SX(48.0f),  SY(94.0f)),
-        ImVec2(SX(36.0f),  SY(78.0f)),
-        ImVec2(SX(28.0f),  SY(58.0f)),
-        ImVec2(SX(28.0f),  SY(37.0f))
-    };
-    ImU32 shieldFill = ImGui::ColorConvertFloat4ToU32(ImVec4(PecTheme::CanvasBg.x, PecTheme::CanvasBg.y, PecTheme::CanvasBg.z, 0.92f));
-    ImU32 shieldStroke = ImGui::ColorConvertFloat4ToU32(PecTheme::PrimaryAccent);
-    drawList->AddConvexPolyFilled(shieldPts, 10, shieldFill);
-    drawList->AddPolyline(shieldPts, 10, shieldStroke, ImDrawFlags_Closed, 2.2f * s);
-
-    // 3. Directional Chevrons
-    // Top chevron: M46 54 L64 37 L82 54
-    ImVec2 chev1[] = { ImVec2(SX(46.0f), SY(54.0f)), ImVec2(SX(64.0f), SY(37.0f)), ImVec2(SX(82.0f), SY(54.0f)) };
-    ImU32 chevCol = ImGui::ColorConvertFloat4ToU32(PecTheme::HoverAccent);
-    drawList->AddPolyline(chev1, 3, chevCol, 0, 2.8f * s);
-
-    // Bottom chevron: M46 71 L64 54 L82 71
-    ImVec2 chev2[] = { ImVec2(SX(46.0f), SY(71.0f)), ImVec2(SX(64.0f), SY(54.0f)), ImVec2(SX(82.0f), SY(71.0f)) };
-    drawList->AddPolyline(chev2, 3, chevCol, 0, 2.8f * s);
-
-    // 4. Central Proxy Nexus Point
-    // Connector line from (64, 73) to (64, 80)
-    drawList->AddLine(ImVec2(SX(64.0f), SY(73.0f)), ImVec2(SX(64.0f), SY(80.0f)), chevCol, 2.0f * s);
-
-    // Green Nexus dot at (64, 86)
-    ImU32 greenCol = ImGui::ColorConvertFloat4ToU32(PecTheme::SuccessColor);
-    drawList->AddCircleFilled(ImVec2(SX(64.0f), SY(86.0f)), 5.5f * s, greenCol);
-    drawList->AddCircleFilled(ImVec2(SX(64.0f), SY(86.0f)), 2.2f * s, IM_COL32(255, 255, 255, 255));
-
-    ImGui::Dummy(ImVec2(size, size));
-}
-
-// -----------------------------------------------------------------------------
-// Vector Country Flag & Action Icon Buttons
-// -----------------------------------------------------------------------------
-static bool RenderFlagButton(const char* id, int langIndex, bool active)
-{
-    ImVec2 btnSize(30.0f, 24.0f);
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-
-    if (active) {
-        ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::CardBg);
-        ImGui::PushStyleColor(ImGuiCol_Border, PecTheme::HoverAccent);
-    } else {
-        ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::FrameBg);
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-    }
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, active ? 1.5f : 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
-
-    bool clicked = ImGui::Button(id, btnSize);
-    bool hovered = ImGui::IsItemHovered();
-
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
-
-    if (hovered) {
-        ImGui::SetTooltip(langIndex == 0 ? "Русский (RU)" : "English (EN)");
-    }
-
-    float flagW = 20.0f;
-    float flagH = 13.0f;
-    float fx = pos.x + (btnSize.x - flagW) * 0.5f;
-    float fy = pos.y + (btnSize.y - flagH) * 0.5f;
-    ImVec2 fmin(fx, fy);
-    ImVec2 fmax(fx + flagW, fy + flagH);
-
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    drawList->PushClipRect(fmin, fmax, true);
-
-    if (langIndex == 0) {
-        // Russian Flag (White, Blue, Red horizontal tricolor)
-        float stripeH = flagH / 3.0f;
-        drawList->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + flagW, fy + stripeH), IM_COL32(255, 255, 255, 255));
-        drawList->AddRectFilled(ImVec2(fx, fy + stripeH), ImVec2(fx + flagW, fy + stripeH * 2.0f), IM_COL32(0, 57, 166, 255));
-        drawList->AddRectFilled(ImVec2(fx, fy + stripeH * 2.0f), ImVec2(fx + flagW, fy + flagH), IM_COL32(213, 43, 30, 255));
-    } else {
-        // UK Flag / Union Jack (Blue base, White/Red diagonals, White/Red cross)
-        drawList->AddRectFilled(fmin, fmax, IM_COL32(1, 33, 105, 255));
-        drawList->AddLine(ImVec2(fx, fy), ImVec2(fx + flagW, fy + flagH), IM_COL32(255, 255, 255, 255), 3.0f);
-        drawList->AddLine(ImVec2(fx, fy + flagH), ImVec2(fx + flagW, fy), IM_COL32(255, 255, 255, 255), 3.0f);
-        drawList->AddLine(ImVec2(fx, fy), ImVec2(fx + flagW, fy + flagH), IM_COL32(200, 16, 46, 255), 1.2f);
-        drawList->AddLine(ImVec2(fx, fy + flagH), ImVec2(fx + flagW, fy), IM_COL32(200, 16, 46, 255), 1.2f);
-        float cx = fx + flagW * 0.5f;
-        float cy = fy + flagH * 0.5f;
-        drawList->AddRectFilled(ImVec2(fx, cy - 2.5f), ImVec2(fx + flagW, cy + 2.5f), IM_COL32(255, 255, 255, 255));
-        drawList->AddRectFilled(ImVec2(cx - 2.5f, fy), ImVec2(cx + 2.5f, fy + flagH), IM_COL32(255, 255, 255, 255));
-        drawList->AddRectFilled(ImVec2(fx, cy - 1.2f), ImVec2(fx + flagW, cy + 1.2f), IM_COL32(200, 16, 46, 255));
-        drawList->AddRectFilled(ImVec2(cx - 1.2f, fy), ImVec2(cx + 2.5f, fy + flagH), IM_COL32(200, 16, 46, 255));
-    }
-
-    drawList->PopClipRect();
-    drawList->AddRect(fmin, fmax, IM_COL32(0, 0, 0, 70), 1.0f);
-
-    return clicked;
-}
-
-static bool RenderSyncButton(const char* id, const char* tooltip)
-{
-    ImVec2 btnSize(28.0f, 26.0f);
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-
-    ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::FrameBg);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, PecTheme::CardBg);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, PecTheme::HoverAccent);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
-
-    bool clicked = ImGui::Button(id, btnSize);
-    bool hovered = ImGui::IsItemHovered();
-    bool active = ImGui::IsItemActive();
-
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(3);
-
-    if (tooltip && hovered) {
-        ImGui::SetTooltip("%s", tooltip);
-    }
-
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    float cx = pos.x + btnSize.x * 0.5f;
-    float cy = pos.y + btnSize.y * 0.5f;
-    float r = 5.5f;
-
-    ImU32 iconCol = ImGui::ColorConvertFloat4ToU32(
-        active ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) :
-        (hovered ? PecTheme::HoverAccent : PecTheme::TextPrimary)
-    );
-
-    float baseAngle = g_isSyncing ? ((float)ImGui::GetTime() * 8.0f) : 0.0f;
-    const float PI = 3.1415926535f;
-
-    // Arc 1 (Top-Right)
-    float a1_start = baseAngle + 0.25f * PI;
-    float a1_end   = baseAngle + 1.05f * PI;
-    drawList->PathArcTo(ImVec2(cx, cy), r, a1_start, a1_end, 12);
-    drawList->PathStroke(iconCol, 0, 1.8f);
-
-    float tip1_x = cx + r * cosf(a1_end);
-    float tip1_y = cy + r * sinf(a1_end);
-    float dir1_x = -sinf(a1_end);
-    float dir1_y =  cosf(a1_end);
-    float norm1_x = -dir1_y;
-    float norm1_y =  dir1_x;
-    ImVec2 tri1_p0(tip1_x + dir1_x * 1.5f, tip1_y + dir1_y * 1.5f);
-    ImVec2 tri1_p1(tip1_x - dir1_x * 3.5f + norm1_x * 3.0f, tip1_y - dir1_y * 3.5f + norm1_y * 3.0f);
-    ImVec2 tri1_p2(tip1_x - dir1_x * 3.5f - norm1_x * 3.0f, tip1_y - dir1_y * 3.5f - norm1_y * 3.0f);
-    drawList->AddTriangleFilled(tri1_p0, tri1_p1, tri1_p2, iconCol);
-
-    // Arc 2 (Bottom-Left)
-    float a2_start = baseAngle + 1.25f * PI;
-    float a2_end   = baseAngle + 2.05f * PI;
-    drawList->PathArcTo(ImVec2(cx, cy), r, a2_start, a2_end, 12);
-    drawList->PathStroke(iconCol, 0, 1.8f);
-
-    float tip2_x = cx + r * cosf(a2_end);
-    float tip2_y = cy + r * sinf(a2_end);
-    float dir2_x = -sinf(a2_end);
-    float dir2_y =  cosf(a2_end);
-    float norm2_x = -dir2_y;
-    float norm2_y =  dir2_x;
-    ImVec2 tri2_p0(tip2_x + dir2_x * 1.5f, tip2_y + dir2_y * 1.5f);
-    ImVec2 tri2_p1(tip2_x - dir2_x * 3.5f + norm2_x * 3.0f, tip2_y - dir2_y * 3.5f + norm2_y * 3.0f);
-    ImVec2 tri2_p2(tip2_x - dir2_x * 3.5f - norm2_x * 3.0f, tip2_y - dir2_y * 3.5f - norm2_y * 3.0f);
-    drawList->AddTriangleFilled(tri2_p0, tri2_p1, tri2_p2, iconCol);
-
-    return clicked;
-}
 
 // Dynamic toolbar button flow helpers (wrap to next row if window is narrow)
 static void FlowSameLine(float nextItemWidth, float spacing = -1.0f)
@@ -1318,12 +1126,6 @@ static const char* XrayNoteText(const wchar_t* note);
 // ============================================================================
 static const float kDsgRadius = 10.0f;
 
-static void DsgPanel(const ImVec2& pos, float w, float h, ImU32 bg, ImU32 border)
-{
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), bg, kDsgRadius);
-    dl->AddRect(pos, ImVec2(pos.x + w, pos.y + h), border, kDsgRadius, 0, 1.0f);
-}
 
 // Page title + subtitle, drawn at the top of every page.
 static void PageHeader(const char* title, const char* subtitle)
@@ -1372,160 +1174,119 @@ static void MiniTileRow(const TileDef* tiles, int count, float availW, float spa
     }
 }
 
-static void RenderHeader()
+
+// -----------------------------------------------------------------------------
+// MOCKUP-UI-5 shared drawn widgets (grayscale tokens sampled from the mockups)
+// -----------------------------------------------------------------------------
+static const ImU32 kMkCard   = IM_COL32(46, 46, 46, 255);   // #2E2E2E cards
+static const ImU32 kMkFrame  = IM_COL32(36, 36, 36, 255);   // #242424 insets/rows
+static const ImU32 kMkPill   = IM_COL32(58, 58, 58, 255);   // #3A3A3A controls
+static const ImU32 kMkBorder = IM_COL32(255, 255, 255, 26); // hairline
+static const ImU32 kMkText   = IM_COL32(243, 243, 243, 255);
+static const ImU32 kMkMuted  = IM_COL32(178, 183, 203, 255);
+static const ImU32 kMkFaint  = IM_COL32(138, 142, 159, 255);
+static const ImU32 kMkAccent = IM_COL32(232, 232, 232, 255);
+
+// Uppercase muted section label between card groups (ОФОРМЛЕНИЕ, ОБЩИЕ, ...).
+static void MockupSectionLabel(const char* text)
 {
-    // GUI-REDESIGN-2: compact top bar painted as one rounded panel.
-    const float headerH = 48.0f;
-    ImVec2 origin = ImGui::GetCursorScreenPos();
-    float w = ImGui::GetContentRegionAvail().x;
-    DsgPanel(origin, w, headerH, ImGui::GetColorU32(PecTheme::SidebarBg),
-             ImGui::GetColorU32(PecTheme::BorderColor));
-    ImGui::GetWindowDrawList()->AddLine(
-        ImVec2(origin.x + kDsgRadius, origin.y + headerH - 1.0f),
-        ImVec2(origin.x + w - kDsgRadius, origin.y + headerH - 1.0f),
-        ImGui::GetColorU32(PecTheme::AccentGlow), 1.0f);
+    ImGui::Dummy(ImVec2(0, 2.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(138 / 255.0f, 142 / 255.0f, 159 / 255.0f, 1.0f));
+    ImGui::SetWindowFontScale(0.78f);
+    ImGui::TextUnformatted(text);
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0, 5.0f));
+}
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + 14.0f,
-        origin.y + (headerH - ImGui::GetFrameHeight()) * 0.5f));
+// Mockup toggle drawn at absolute pos: ON = light track + dark knob right,
+// OFF = dark track + light knob left. Returns true on click.
+static bool MockupToggle(ImVec2 pos, bool on)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float h = ImGui::GetFontSize() * 1.15f;
+    const float w = h * 1.9f;
+    dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h),
+        on ? kMkAccent : kMkPill, h * 0.5f);
+    const float kr = h * 0.5f - 2.5f;
+    const float kcx = on ? pos.x + w - h * 0.5f : pos.x + h * 0.5f;
+    dl->AddCircleFilled(ImVec2(kcx, pos.y + h * 0.5f), kr,
+        on ? IM_COL32(26, 26, 26, 255) : kMkText, 0);
+    const ImVec2 mp = ImGui::GetMousePos();
+    const bool hovered = mp.x >= pos.x - 4.0f && mp.x <= pos.x + w + 4.0f &&
+                         mp.y >= pos.y - 4.0f && mp.y <= pos.y + h + 4.0f;
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return hovered && ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+}
 
-    // Shield Logo Icon + App Title
-    RenderShieldBadge(26.0f);
-    ImGui::SameLine(0, 8.0f);
+static float MockupToggleW() { return ImGui::GetFontSize() * 1.15f * 1.9f; }
 
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(PecTheme::TextPrimary, "PEC-App");
-    ImGui::SameLine();
-    RenderPill("v" APP_VERSION_STR, PecTheme::CardBg, PecTheme::TextMuted);
-
-    ImGui::SameLine(0, 16.0f);
-    if (g_pairedExt.paired) {
-        RenderPill(T(S_STATUS_PAIRED), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), ImVec4(0.3f, 0.9f, 0.5f, 1.0f));
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(T(S_TOOLTIP_EXT_ACTIVE),
-                g_pairedExt.version[0] ? g_pairedExt.version : L"1.0.0",
-                g_pairedExt.browser[0] ? g_pairedExt.browser : L"chromium");
+// Mockup dropdown: dark rounded button + chevron, opens an ImGui popup below.
+// Returns the picked item index or -1.
+static int MockupDropdown(const char* id, ImVec2 pos, float w, float h,
+    const char* current, const char* const* items, int count)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), kMkPill, h * 0.35f);
+    dl->AddText(font, fs, ImVec2(pos.x + 10.0f, pos.y + (h - fs) * 0.5f), kMkText, current);
+    const float cx = pos.x + w - 14.0f, cy = pos.y + h * 0.5f;
+    dl->AddLine(ImVec2(cx - 4, cy - 2), ImVec2(cx, cy + 2), kMkMuted, 1.5f);
+    dl->AddLine(ImVec2(cx, cy + 2), ImVec2(cx + 4, cy - 2), kMkMuted, 1.5f);
+    const ImVec2 mp = ImGui::GetMousePos();
+    const bool hovered = mp.x >= pos.x && mp.x <= pos.x + w && mp.y >= pos.y && mp.y <= pos.y + h;
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hovered && ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+        ImGui::OpenPopup(id);
+    int sel = -1;
+    ImGui::SetNextWindowPos(ImVec2(pos.x, pos.y + h + 4.0f));
+    if (ImGui::BeginPopup(id)) {
+        for (int i = 0; i < count; i++) {
+            if (ImGui::Selectable(items[i], false)) sel = i;
         }
-    } else {
-        RenderPill(T(S_STATUS_WAIT_EXT), PecTheme::CardBg, PecTheme::TextMuted);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T(S_TOOLTIP_EXT_WAIT));
-        }
+        ImGui::EndPopup();
     }
+    return sel;
+}
 
-    // PEC Server Sync Status Indicator (thread-safe reading, WIN-07)
-    wchar_t syncStatusSnapshot[128] = { 0 };
-    PecSyncGetStatusStr(syncStatusSnapshot, 128);
-
-    ImGui::SameLine(0, 10.0f);
-    char syncTimeStr[64] = "";
-    if (g_lastSyncTime.wYear > 0) {
-        snprintf(syncTimeStr, sizeof(syncTimeStr), "%02d:%02d:%02d",
-            g_lastSyncTime.wHour, g_lastSyncTime.wMinute, g_lastSyncTime.wSecond);
-    }
-
-    if (g_isSyncing) {
-        RenderPill(T(S_STATUS_SYNCING), ImVec4(0.08f, 0.20f, 0.35f, 1.0f), PecTheme::HoverAccent);
-    } else if (g_syncEverSucceeded) {
-        char pillText[96];
-        snprintf(pillText, sizeof(pillText), "%s (%s)", T(S_STATUS_SYNC_OK), syncTimeStr[0] ? syncTimeStr : "OK");
-        RenderPill(pillText, ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(T(S_TOOLTIP_SYNC_OK),
-                syncTimeStr[0] ? syncTimeStr : "OK",
-                syncStatusSnapshot,
-                g_profile.pecSync.serverUrl[0] ? g_profile.pecSync.serverUrl : L"—");
-        }
-    } else if (g_lastSyncError != 0) {
-        RenderPill(T(S_STATUS_SYNC_ERR), ImVec4(0.35f, 0.10f, 0.10f, 1.0f), PecTheme::DangerRed);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(T(S_TOOLTIP_SYNC_ERR),
-                g_lastSyncError,
-                syncStatusSnapshot,
-                g_profile.pecSync.serverUrl[0] ? g_profile.pecSync.serverUrl : L"—");
-        }
-    } else {
-        RenderPill(T(S_STATUS_SYNC_WAIT), PecTheme::CardBg, PecTheme::TextMuted);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(T(S_TOOLTIP_SYNC_WAIT), syncStatusSnapshot);
-        }
-    }
-
-    // XRAY-STATUS-UI-1: local core pill (visible on every tab)
-    {
-        PecXraySnapshot xrSnap;
-        PecXrayGetSnapshot(&xrSnap);
-        if (xrSnap.enabled || xrSnap.running || xrSnap.reason[0]) {
-            ImGui::SameLine(0, 10.0f);
-            if (xrSnap.running) {
-                RenderPill("⚡ Xray", ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("Xray %ls · 127.0.0.1:%d · %d srv",
-                        xrSnap.version, xrSnap.socksPort, xrSnap.serverCount);
-                }
-            } else if (xrSnap.enabled) {
-                RenderPill("⏸ Xray", ImVec4(0.35f, 0.24f, 0.05f, 1.0f), PecTheme::WarningAlert);
-                if (ImGui::IsItemHovered()) {
-                    const char* note = XrayNoteText(xrSnap.note);
-                    ImGui::SetTooltip("%s", note ? note : T(S_XRAY_STOPPED));
-                }
-            } else {
-                RenderPill("🚫 Xray", PecTheme::CardBg, PecTheme::TextMuted);
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", XrayReasonText(xrSnap.reason));
-                }
-            }
-            // GUI-REDESIGN-1: pill click opens the dedicated Xray page
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                if (ImGui::IsMouseClicked(0)) g_activeTab = 1;
-            }
-        }
-    }
-
-    // Right group: [RU] [EN] [Sync Button]
-        // MOCKUP-UI-1: the 170px status toggle was removed — it duplicated the giant
-        // power button on the mockup home page. Right-aligned with 14px inset.
-    float syncBtnWidth = 28.0f;
-    float flagBtnWidth = 28.0f;
-    float gap = 8.0f;
-        float totalRightWidth = (flagBtnWidth * 2.0f + 4.0f) + gap + syncBtnWidth;
-    float rightScreenX = origin.x + w - 14.0f - totalRightWidth;
-    float rightOffset = rightScreenX - ImGui::GetWindowPos().x;
-    if (rightOffset > ImGui::GetCursorPosX()) {
-        ImGui::SameLine(rightOffset);
-        // Vertically center the taller toggle button inside the panel.
-        float btnH = ImGui::GetFrameHeight();
-        if (btnH < headerH - 16.0f)
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (headerH - 16.0f - btnH) * 0.5f);
-    } else {
-        ImGui::SameLine(0, 10.0f);
-    }
-
-    // Language Selector with country flags (RU & EN only) placed immediately to the left of sync button
-    if (RenderFlagButton("##btnLangRU", 0, g_lang == 0)) {
-        g_lang = 0;
-        ProfileLock lk;
-        lstrcpynW(g_profile.language, L"ru", 8);
-        SaveProfile();
-        UpdateTitle(g_hWnd);
-    }
-    ImGui::SameLine(0, 4.0f);
-    if (RenderFlagButton("##btnLangEN", 1, g_lang == 1)) {
-        g_lang = 1;
-        ProfileLock lk;
-        lstrcpynW(g_profile.language, L"en", 8);
-        SaveProfile();
-        UpdateTitle(g_hWnd);
-    }
-
-    ImGui::SameLine(0, gap);
-
-    if (RenderSyncButton("##forcesyncheader", T(S_TOOLTIP_SYNC_BTN))) {
-        PecSyncTriggerNow();
-    }
-
+// Full-width rounded mockup action button (real ImGui button, restyled).
+static bool MockupBigButton(const char* id, const char* label, float w, float h)
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(58 / 255.0f, 58 / 255.0f, 58 / 255.0f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(74 / 255.0f, 74 / 255.0f, 74 / 255.0f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(46 / 255.0f, 46 / 255.0f, 46 / 255.0f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(243 / 255.0f, 243 / 255.0f, 243 / 255.0f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
+    ImGui::PushID(id);
+    const bool clicked = ImGui::Button(label, ImVec2(w, h));
+    ImGui::PopID();
     ImGui::PopStyleVar();
+    ImGui::PopStyleColor(4);
+    return clicked;
+}
+
+// Trash glyph (delete affordance) centered at c.
+static void MockupTrashIcon(ImDrawList* dl, ImVec2 c, float s, ImU32 col)
+{
+    dl->AddLine(ImVec2(c.x - s * 0.35f, c.y - s * 0.85f), ImVec2(c.x + s * 0.35f, c.y - s * 0.85f), col, 1.5f);
+    dl->AddLine(ImVec2(c.x - s, c.y - s * 0.55f), ImVec2(c.x + s, c.y - s * 0.55f), col, 1.5f);
+    dl->AddRect(ImVec2(c.x - s * 0.7f, c.y - s * 0.35f), ImVec2(c.x + s * 0.7f, c.y + s * 0.9f), col, 2.0f, 0, 1.5f);
+}
+
+// Title (+ optional muted subtitle) vertically centered inside a card row.
+static void MockupRowText(ImDrawList* dl, ImFont* font, float fs, float x,
+    float rowTop, float rowH, const char* title, const char* sub)
+{
+    if (sub && sub[0]) {
+        const float th = fs, sh = fs * 0.82f;
+        const float total = th + sh + 2.0f;
+        float ty = rowTop + (rowH - total) * 0.5f;
+        dl->AddText(font, fs, ImVec2(x, ty), kMkText, title);
+        dl->AddText(font, sh, ImVec2(x, ty + th + 2.0f), kMkMuted, sub);
+    } else {
+        dl->AddText(font, fs, ImVec2(x, rowTop + (rowH - fs) * 0.5f), kMkText, title);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -1537,227 +1298,173 @@ static char g_ruleSearch[128] = "";
 static void RenderRulesTab()
 {
     ProfileLock lock;
-    PageHeader(T(S_NAV_RULES), T(S_RULES_SUBTITLE));
-    const float SEARCH_INPUT_WIDTH = 200.0f;
+    PageHeader(T(S_RT_TITLE), T(S_RT_SUB));
 
-    // Search input & match counter
-    ImGui::PushItemWidth(SEARCH_INPUT_WIDTH);
-    if (g_focusSearch) {
-        ImGui::SetKeyboardFocusHere();
-        g_focusSearch = false;
-    }
-    ImGui::InputTextWithHint("##rulesearch", T(S_RULES_SEARCH), g_ruleSearch, sizeof(g_ruleSearch));
-    ImGui::PopItemWidth();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    const float W = ImGui::GetContentRegionAvail().x;
 
-    FlowButtonSameLine(T(S_BTN_CLEARSEARCH));
-    if (ImGui::Button(T(S_BTN_CLEARSEARCH))) {
-        g_ruleSearch[0] = 0;
-    }
-
-    // Filter match count
-    int matchCount = 0;
     std::string searchLower = g_ruleSearch;
     std::transform(searchLower.begin(), searchLower.end(), searchLower.begin(), ::tolower);
 
-    for (int i = 0; i < g_profile.ruleCount; i++) {
-        std::string proc = WToUtf8(g_profile.rule[i].proc);
-        std::string hosts = WToUtf8(g_profile.rule[i].hosts);
-        std::string ports = WToUtf8(g_profile.rule[i].ports);
-        std::string name = WToUtf8(g_profile.rule[i].name);
-        std::string all = proc + " " + hosts + " " + ports + " " + name;
-        std::transform(all.begin(), all.end(), all.begin(), ::tolower);
-        if (searchLower.empty() || all.find(searchLower) != std::string::npos) {
-            matchCount++;
+    // Segmented filter: 0 = apps (proc), 1 = sites (hosts), 2 = routing (all).
+    static int s_seg = 1;
+    {
+        const float segH = fs * 2.4f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + segH), kMkCard, 10.0f);
+        const char* segLabels[3] = { T(S_RT_SEG_APP), T(S_RT_SEG_SITE), T(S_RT_SEG_ROUTE) };
+        const float segW = W / 3.0f;
+        const ImVec2 mp = ImGui::GetMousePos();
+        for (int i = 0; i < 3; i++) {
+            ImVec2 smin(p.x + segW * i + 3.0f, p.y + 3.0f);
+            ImVec2 smax(p.x + segW * (i + 1) - 3.0f, p.y + segH - 3.0f);
+            if (s_seg == i) dl->AddRectFilled(smin, smax, kMkFrame, 8.0f);
+            ImFont* f = font; float ffs = fs * 0.9f;
+            ImVec2 ts = f->CalcTextSizeA(ffs, FLT_MAX, 0.0f, segLabels[i]);
+            dl->AddText(f, ffs, ImVec2(smin.x + (smax.x - smin.x - ts.x) * 0.5f, smin.y + (smax.y - smin.y - ts.y) * 0.5f),
+                s_seg == i ? kMkText : kMkFaint, segLabels[i]);
+            if (mp.x >= smin.x && mp.x <= smax.x && mp.y >= smin.y && mp.y <= smax.y) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) s_seg = i;
+            }
         }
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + segH));
+        ImGui::Dummy(ImVec2(W, fs * 0.9f));
     }
 
-    FlowSameLine(60.0f, 16.0f);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(PecTheme::TextMuted, "%d / %d", matchCount, g_profile.ruleCount);
+    // Info banner: rules apply to new connections only.
+    {
+        const char* banner = T(S_RT_BANNER);
+        const float bannerH = fs * 2.6f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + bannerH), kMkCard, 10.0f);
+        const ImVec2 ic(p.x + fs * 1.2f, p.y + bannerH * 0.5f);
+        dl->AddCircle(ic, fs * 0.42f, kMkMuted, 0, 1.4f);
+        dl->AddText(font, fs * 0.62f, ImVec2(ic.x - fs * 0.14f, ic.y - fs * 0.44f), kMkMuted, "i");
+        dl->AddText(font, fs * 0.85f, ImVec2(p.x + fs * 2.1f, p.y + (bannerH - fs * 0.85f) * 0.5f), kMkMuted, banner);
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + bannerH));
+        ImGui::Dummy(ImVec2(W, fs * 0.9f));
+    }
 
-    ImGui::Spacing();
+    // Mode card: title + active counter + dropdown + note inset.
+    static int s_mode = 0;
+    int activeCount = 0;
+    for (int i = 0; i < g_profile.ruleCount; i++)
+        if (g_profile.rule[i].enabled) activeCount++;
+    {
+        const float modeH = fs * 5.6f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + modeH), kMkCard, 12.0f);
+        dl->AddText(font, fs, ImVec2(p.x + fs * 1.2f, p.y + fs * 0.9f), kMkText, T(S_RT_MODE));
+        char actBuf[48];
+        _snprintf_s(actBuf, sizeof(actBuf), _TRUNCATE, "%s: %d", T(S_RT_ACTIVE), activeCount);
+        dl->AddText(font, fs * 0.78f, ImVec2(p.x + fs * 1.2f, p.y + fs * 2.15f), kMkFaint, actBuf);
+        const float ddW = fs * 7.5f, ddH = fs * 1.9f;
+        const char* modeItems[3] = { T(S_RT_MODE_SHARED), T(S_RT_MODE_ONLY), T(S_RT_MODE_DIRECT) };
+        int picked = MockupDropdown("rtModeDd",
+            ImVec2(p.x + W - ddW - fs * 1.2f, p.y + fs * 1.0f), ddW, ddH,
+            modeItems[s_mode], modeItems, 3);
+        if (picked >= 0) s_mode = picked;
+        ImVec2 nmin(p.x + fs * 1.2f, p.y + fs * 3.3f);
+        ImVec2 nmax(p.x + W - fs * 1.2f, p.y + modeH - fs * 0.9f);
+        dl->AddRectFilled(nmin, nmax, kMkFrame, 8.0f);
+        dl->AddText(font, fs * 0.82f, ImVec2(nmin.x + fs * 0.8f, nmin.y + (nmax.y - nmin.y - fs * 0.82f) * 0.5f), kMkMuted, T(S_RT_NOTE));
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + modeH));
+        ImGui::Dummy(ImVec2(W, fs * 0.9f));
+    }
 
-    // Toolbar Buttons (dynamic flow: wraps to second row when window is narrow)
-    char addRuleBtn[64];
-    snprintf(addRuleBtn, sizeof(addRuleBtn), "+ %s", T(S_BTN_ADDRULE));
-    if (ImGui::Button(addRuleBtn)) {
+    // Full-width add button.
+    if (MockupBigButton("rtAdd", T(S_RT_ADD), W, fs * 2.5f)) {
         OpenRuleModal(-1);
     }
+    ImGui::Dummy(ImVec2(W, fs * 0.7f));
 
-    // Disable ▲/▼ when search filter is active (WIN-14)
-    bool searchActive = (g_ruleSearch[0] != 0);
-    FlowButtonSameLine(u8"▲");
-    ImGui::BeginDisabled(searchActive || g_selectedRuleIdx <= 0 || g_selectedRuleIdx >= g_profile.ruleCount);
-    if (ImGui::Button(u8"▲") && g_selectedRuleIdx > 0 && g_selectedRuleIdx < g_profile.ruleCount) {
-        PBRule temp = g_profile.rule[g_selectedRuleIdx];
-        g_profile.rule[g_selectedRuleIdx] = g_profile.rule[g_selectedRuleIdx - 1];
-        g_profile.rule[g_selectedRuleIdx - 1] = temp;
-        g_selectedRuleIdx--;
-        UnapplyRules();
-        ApplyRules();
-        SaveProfile();
+    // Search row (kept from the old UI, restyled).
+    {
+        if (g_focusSearch) { ImGui::SetKeyboardFocusHere(); g_focusSearch = false; }
+        ImGui::PushItemWidth(W - fs * 7.0f);
+        ImGui::InputTextWithHint("##rulesearch", T(S_RULES_SEARCH), g_ruleSearch, sizeof(g_ruleSearch));
+        ImGui::PopItemWidth();
+        ImGui::SameLine();
+        if (ImGui::SmallButton(T(S_BTN_CLEARSEARCH))) g_ruleSearch[0] = 0;
     }
-    ImGui::EndDisabled();
+    ImGui::Dummy(ImVec2(W, fs * 0.5f));
 
-    FlowButtonSameLine(u8"▼");
-    ImGui::BeginDisabled(searchActive || g_selectedRuleIdx < 0 || g_selectedRuleIdx >= g_profile.ruleCount - 1);
-    if (ImGui::Button(u8"▼") && g_selectedRuleIdx >= 0 && g_selectedRuleIdx < g_profile.ruleCount - 1) {
-        PBRule temp = g_profile.rule[g_selectedRuleIdx];
-        g_profile.rule[g_selectedRuleIdx] = g_profile.rule[g_selectedRuleIdx + 1];
-        g_profile.rule[g_selectedRuleIdx + 1] = temp;
-        g_selectedRuleIdx++;
-        UnapplyRules();
-        ApplyRules();
-        SaveProfile();
-    }
-    ImGui::EndDisabled();
+    // Rule rows: #242424 rounded, monospace text, trash + drawn toggle.
+    const float rowH = fs * 2.6f, rowGap = fs * 0.5f;
+    ImVec2 listTop = ImGui::GetCursorScreenPos();
+    int shown = 0;
+    bool addTrashClick = false; int addTrashIdx = -1;
+    for (int i = 0; i < g_profile.ruleCount; i++) {
+        PBRule* r = &g_profile.rule[i];
+        std::string proc = WToUtf8(r->proc);
+        std::string hosts = WToUtf8(r->hosts);
+        std::string ports = WToUtf8(r->ports);
+        std::string name = WToUtf8(r->name);
+        if (s_seg == 0 && proc.empty()) continue;
+        if (s_seg == 1 && hosts.empty()) continue;
+        std::string all = proc + " " + hosts + " " + ports + " " + name;
+        std::transform(all.begin(), all.end(), all.begin(), ::tolower);
+        if (!searchLower.empty() && all.find(searchLower) == std::string::npos) continue;
 
-    // Delete rule with confirmation (WIN-03)
-    FlowButtonSameLine(T(S_BTN_REMOVE));
-    ImGui::BeginDisabled(g_selectedRuleIdx < 0 || g_selectedRuleIdx >= g_profile.ruleCount);
-    if (ImGui::Button(T(S_BTN_REMOVE))) {
-        ImGui::OpenPopup("DeleteRuleConfirm");
-    }
-    ImGui::EndDisabled();
+        float y = listTop.y + shown * (rowH + rowGap);
+        ImVec2 rmin(listTop.x, y), rmax(listTop.x + W, y + rowH);
+        const ImVec2 mp = ImGui::GetMousePos();
+        const bool hovered = mp.x >= rmin.x && mp.x <= rmax.x && mp.y >= rmin.y && mp.y <= rmax.y;
+        dl->AddRectFilled(rmin, rmax, hovered ? IM_COL32(44, 44, 44, 255) : kMkFrame, 10.0f);
 
-    FlowButtonSameLine(T(S_BTN_CLONE));
-    if (ImGui::Button(T(S_BTN_CLONE)) && g_selectedRuleIdx >= 0 && g_selectedRuleIdx < g_profile.ruleCount && g_profile.ruleCount < PB_MAX_RULE) {
-        PBRule clone = g_profile.rule[g_selectedRuleIdx];
-        clone.nativeId = 0;
-        clone.isCorporate = 0;
-        _snwprintf_s(clone.name, 128, _TRUNCATE, L"%s (copy)", g_profile.rule[g_selectedRuleIdx].name);
-        g_profile.rule[g_profile.ruleCount] = clone;
-        EngineAddRule(&g_profile.rule[g_profile.ruleCount]);
-        g_profile.ruleCount++;
-        g_selectedRuleIdx = g_profile.ruleCount - 1;
-        SaveProfile();
-    }
+        std::string display = (!name.empty() && name != "PEC-App Rule" && name != "*") ? name
+            : (!hosts.empty() ? hosts : (!proc.empty() ? proc : "*"));
+        if (!ports.empty()) display += ":" + ports;
+        if (r->isCorporate) display = "[" + std::string(T(S_TAG_CORP)) + "] " + display;
+        const float maxTextW = W - fs * 2.0f - MockupToggleW() - fs * 2.6f;
+        ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, display.c_str());
+        if (ts.x > maxTextW) {
+            int cut = (int)display.size();
+            while (cut > 3 && font->CalcTextSizeA(fs, FLT_MAX, 0.0f, display.substr(0, (size_t)cut).c_str()).x + fs * 0.6f > maxTextW) cut--;
+            display = display.substr(0, (size_t)cut) + "...";
+        }
+        dl->AddText(font, fs, ImVec2(rmin.x + fs * 1.0f, y + (rowH - fs) * 0.5f),
+            r->enabled ? kMkText : kMkFaint, display.c_str());
 
-    ImGui::Spacing();
+        // Trash affordance.
+        const ImVec2 trashC(rmax.x - MockupToggleW() - fs * 1.6f, y + rowH * 0.5f);
+        const bool trashHover = fabs(mp.x - trashC.x) < fs * 0.9f && fabs(mp.y - trashC.y) < rowH * 0.5f;
+        MockupTrashIcon(dl, trashC, fs * 0.55f, trashHover ? kMkText : kMkFaint);
 
-    // Rules Table
-    ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_BordersOuterH |
-                                 ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
-    float availY = ImGui::GetContentRegionAvail().y - 10.0f;
-
-    if (ImGui::BeginTable("RulesTable", 4, tableFlags, ImVec2(0.0f, availY))) {
-        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-        ImGui::TableSetupColumn(T(S_COL_NAME), ImGuiTableColumnFlags_WidthStretch, 2.5f);
-        ImGui::TableSetupColumn(T(S_COL_ACTION), ImGuiTableColumnFlags_WidthFixed, 85.0f);
-        ImGui::TableSetupColumn(T(S_COL_CFG), ImGuiTableColumnFlags_WidthStretch, 1.5f);
-        ImGui::TableHeadersRow();
-
-        for (int i = 0; i < g_profile.ruleCount; i++) {
-            PBRule* r = &g_profile.rule[i];
-            std::string proc = WToUtf8(r->proc);
-            std::string hosts = WToUtf8(r->hosts);
-            std::string ports = WToUtf8(r->ports);
-            std::string name = WToUtf8(r->name);
-            std::string all = proc + " " + hosts + " " + ports + " " + name;
-            std::transform(all.begin(), all.end(), all.begin(), ::tolower);
-            if (!searchLower.empty() && all.find(searchLower) == std::string::npos) {
-                continue;
+        // Drawn toggle.
+        ImVec2 tgPos(rmax.x - MockupToggleW() - fs * 0.9f, y + (rowH - fs * 1.15f) * 0.5f);
+        if (MockupToggle(tgPos, r->enabled != 0)) {
+            r->enabled = r->enabled ? 0 : 1;
+            if (r->nativeId) {
+                if (r->enabled) { if (g_api.EnableRule) g_api.EnableRule(r->nativeId); }
+                else           { if (g_api.DisableRule) g_api.DisableRule(r->nativeId); }
             }
+            SaveProfile();
+        }
 
-            ImGui::TableNextRow();
-            float rowCtrlH = ImGui::GetFrameHeight();
-
-            // Column 0: Row number + Checkbox toggle + Pencil edit icon in a single aligned column
-            ImGui::TableSetColumnIndex(0);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(PecTheme::TextMuted, "%d", i + 1);
-
-            ImGui::SameLine(0, 8.0f);
-            char chkId[32];
-            snprintf(chkId, sizeof(chkId), "##chk%d", i);
-            bool en = (r->enabled != 0);
-            if (ImGui::Checkbox(chkId, &en)) {
-                r->enabled = en ? 1 : 0;
-                if (r->nativeId) {
-                    if (r->enabled) {
-                        if (g_api.EnableRule) g_api.EnableRule(r->nativeId);
-                    } else {
-                        if (g_api.DisableRule) g_api.DisableRule(r->nativeId);
-                    }
-                }
-                SaveProfile();
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip(en ? u8"Правило включено (нажмите для выключения)" : u8"Правило выключено (нажмите для включения)");
-            }
-
-            ImGui::SameLine(0, 6.0f);
-            char editBtn[32];
-            snprintf(editBtn, sizeof(editBtn), u8"✎##editrule%d", i);
-            if (ImGui::Button(editBtn, ImVec2(rowCtrlH, rowCtrlH))) {
+        if (hovered && ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+            if (trashHover) {
+                addTrashClick = true; addTrashIdx = i;
+            } else if (mp.x < tgPos.x - 4.0f) {
                 g_selectedRuleIdx = i;
                 OpenRuleModal(i);
             }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip(u8"Редактировать правило");
-            }
-
-            // Column 1: Rule Target / Name with corporate / custom indicator
-            ImGui::TableSetColumnIndex(1);
-            if (r->isCorporate) {
-                ImGui::TextColored(PecTheme::PrimaryAccent, "[%s]", T(S_TAG_CORP));
-            } else {
-                ImGui::TextColored(PecTheme::SuccessDirect, "[%s]", T(S_TAG_USER));
-            }
-            ImGui::SameLine(0, 6.0f);
-
-            std::string displayRule = (!name.empty() && name != "PEC-App Rule" && name != "*")
-                                      ? name
-                                      : (!proc.empty() ? proc : hosts);
-            if (displayRule.empty()) displayRule = "*";
-
-            char selId[256];
-            snprintf(selId, sizeof(selId), "%s##rulesel%d", displayRule.c_str(), i);
-            bool isSelected = (g_selectedRuleIdx == i);
-            if (ImGui::Selectable(selId, isSelected, ImGuiSelectableFlags_AllowDoubleClick)) {
-                g_selectedRuleIdx = i;
-                if (ImGui::IsMouseDoubleClicked(0)) {
-                    OpenRuleModal(i);
-                }
-            }
-            if (ImGui::IsItemHovered()) {
-                std::string kind = r->isCorporate ? u8"Корпоративное правило (управляется сервером)" : u8"Пользовательское правило (локальное)";
-                std::string tip = kind +
-                                  "\nНазвание: " + (name.empty() ? "(по умолчанию)" : name) +
-                                  "\nПроцессы: " + (proc.empty() ? "*" : proc) +
-                                  "\nДомены / Порты: " + (hosts.empty() ? "*" : hosts) + " : " + (ports.empty() ? "*" : ports);
-                ImGui::SetTooltip("%s", tip.c_str());
-            }
-
-            // Column 2: Action Pill
-            ImGui::TableSetColumnIndex(2);
-            if (_wcsicmp(r->action, L"DIRECT") == 0) {
-                RenderPill("DIRECT", PecTheme::SuccessDirect);
-            } else if (_wcsicmp(r->action, L"BLOCK") == 0) {
-                RenderPill("BLOCK", PecTheme::DangerRed);
-            } else {
-                RenderPill("PROXY", PecTheme::PrimaryAccent);
-            }
-            if (ImGui::IsItemHovered()) {
-                if (_wcsicmp(r->action, L"DIRECT") == 0) ImGui::SetTooltip(u8"Трафик направляется напрямую в обход прокси");
-                else if (_wcsicmp(r->action, L"BLOCK") == 0) ImGui::SetTooltip(u8"Трафик блокируется сетевым драйвером");
-                else ImGui::SetTooltip(u8"Трафик перенаправляется через назначенный прокси");
-            }
-
-            // Column 3: Proxy name
-            ImGui::TableSetColumnIndex(3);
-            std::string proxyLabel = T(S_L_DEFAULT);
-            for (int k = 0; k < g_profile.cfgCount; k++) {
-                if (g_profile.cfg[k].storedId == r->cfgStoredId) {
-                    proxyLabel = WToUtf8(g_profile.cfg[k].name[0] ? g_profile.cfg[k].name : g_profile.cfg[k].host);
-                    break;
-                }
-            }
-            ImGui::TextUnformatted(proxyLabel.c_str());
         }
-        ImGui::EndTable();
+        shown++;
     }
-
+    if (addTrashClick && addTrashIdx >= 0) {
+        g_selectedRuleIdx = addTrashIdx;
+        ImGui::OpenPopup("DeleteRuleConfirm");
+    }
+    if (shown == 0) {
+        dl->AddText(font, fs, ImVec2(listTop.x + (W - font->CalcTextSizeA(fs, FLT_MAX, 0.0f, T(S_RT_EMPTY)).x) * 0.5f,
+            listTop.y + fs * 1.2f), kMkFaint, T(S_RT_EMPTY));
+        shown = 1;
+    }
+    ImGui::Dummy(ImVec2(W, (rowH + rowGap) * (float)shown + fs * 0.6f));
 
     if (ImGui::BeginPopupModal("DeleteRuleConfirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("%s", T(S_CONFIRM_DEL_RULE_MSG));
@@ -2269,8 +1976,8 @@ static void RenderSubscriptionServersSection()
 
             ImGui::TableSetColumnIndex(3);
             RenderPill(primary ? T(S_SRV_SUB_ROLE_PRIMARY) : T(S_SRV_SUB_FAILOVER),
-                primary ? ImVec4(0.08f, 0.28f, 0.18f, 1.0f) : PecTheme::FrameBg,
-                primary ? PecTheme::SuccessDirect : PecTheme::TextMuted);
+                primary ? PecTheme::CardBgHover : PecTheme::FrameBg,
+                primary ? PecTheme::TextPrimary : PecTheme::TextMuted);
         }
         ImGui::EndTable();
     }
@@ -2572,78 +2279,180 @@ static void RenderSettingsTab()
 {
     PageHeader(T(S_SET_TITLE), T(S_SET_SUBTITLE));
 
-    // GUI-REDESIGN-2: settings grouped into behavior / logging / server sync.
-    auto Section = [&](const char* title) {
-        ImGui::PushStyleColor(ImGuiCol_Text, PecTheme::PrimaryAccent);
-        ImGui::SetWindowFontScale(0.85f);
-        ImGui::TextUnformatted(title);
-        ImGui::SetWindowFontScale(1.0f);
-        ImGui::PopStyleColor();
-        ImGui::Spacing();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    const float W = ImGui::GetContentRegionAvail().x;
+
+    // Toggle row inside a #2E2E2E card: title + muted subtitle + drawn toggle.
+    auto ToggleRow = [&](float cardX, float cardW, float y, float rowH,
+        const char* title, const char* sub, bool on, const char* popupGuard) -> bool {
+        MockupRowText(dl, font, fs, cardX + fs * 1.2f, y, rowH, title, sub);
+        ImVec2 tgPos(cardX + cardW - MockupToggleW() - fs * 1.2f, y + (rowH - fs * 1.15f) * 0.5f);
+        (void)popupGuard;
+        return MockupToggle(tgPos, on);
     };
 
-    Section(T(S_SET_BEHAVIOR));
-
-    // Autostart with Windows
-    bool autostart = GetAutostartWithWindows();
-    if (ImGui::Checkbox(T(S_SET_AUTOSTART), &autostart)) {
-        SetAutostartWithWindows(autostart);
+    // ---- Section: appearance (theme preview cards) --------------------------
+    MockupSectionLabel(T(S_ST_SEC_APPEARANCE));
+    {
+        const bool isLight = (g_profile.theme.hasTheme == 1) &&
+            (_wcsicmp(g_profile.theme.mode, L"light") == 0);
+        const float cardH = fs * 6.2f, gap = fs * 0.9f;
+        const float cardW = (W - gap) * 0.5f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        const ImVec2 mp = ImGui::GetMousePos();
+        const char* titles[2] = { T(S_ST_THEME_DARK), T(S_ST_THEME_LIGHT) };
+        const char* subs[2] = { T(S_ST_THEME_DARK_SUB), T(S_ST_THEME_LIGHT_SUB) };
+        for (int i = 0; i < 2; i++) {
+            float x = p.x + (cardW + gap) * (float)i;
+            ImVec2 cmin(x, p.y), cmax(x + cardW, p.y + cardH);
+            const bool selected = (i == 1) ? isLight : !isLight;
+            const bool hovered = mp.x >= cmin.x && mp.x <= cmax.x && mp.y >= cmin.y && mp.y <= cmax.y;
+            dl->AddRectFilled(cmin, cmax, kMkCard, 12.0f);
+            dl->AddRect(cmin, cmax, selected ? IM_COL32(232, 232, 232, 190) : kMkBorder,
+                12.0f, 0, selected ? 2.0f : 1.0f);
+            // mini window preview: title bar + body
+            const float pad = fs * 0.9f;
+            ImVec2 wmin(cmin.x + pad, cmin.y + pad);
+            ImVec2 wmax(cmax.x - pad, cmin.y + cardH * 0.52f);
+            const ImU32 prevBg = (i == 0) ? IM_COL32(26, 26, 26, 255) : IM_COL32(238, 238, 238, 255);
+            const ImU32 prevBar = (i == 0) ? IM_COL32(46, 46, 46, 255) : IM_COL32(214, 214, 214, 255);
+            dl->AddRectFilled(wmin, wmax, prevBg, 6.0f);
+            dl->AddRectFilled(wmin, ImVec2(wmax.x, wmin.y + (wmax.y - wmin.y) * 0.35f), prevBar, 6.0f);
+            dl->AddCircleFilled(ImVec2(wmin.x + 8.0f, wmin.y + (wmax.y - wmin.y) * 0.175f), 2.5f,
+                (i == 0) ? kMkMuted : IM_COL32(120, 120, 120, 255), 0);
+            MockupRowText(dl, font, fs, cmin.x + pad, cmin.y + cardH * 0.56f, cardH * 0.44f, titles[i], subs[i]);
+            if (selected) {
+                const ImVec2 cc(cmax.x - fs * 1.1f, cmin.y + fs * 1.1f);
+                dl->AddCircleFilled(cc, fs * 0.5f, kMkAccent, 0);
+                dl->AddLine(ImVec2(cc.x - fs * 0.24f, cc.y), ImVec2(cc.x - fs * 0.05f, cc.y + fs * 0.2f), IM_COL32(26, 26, 26, 255), 1.8f);
+                dl->AddLine(ImVec2(cc.x - fs * 0.05f, cc.y + fs * 0.2f), ImVec2(cc.x + fs * 0.26f, cc.y - fs * 0.18f), IM_COL32(26, 26, 26, 255), 1.8f);
+            }
+            if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (hovered && ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+                ProfileLock lock;
+                wcsncpy_s(g_profile.theme.mode, 32, (i == 1) ? L"light" : L"dark", _TRUNCATE);
+                g_profile.theme.hasTheme = 1;
+                SaveProfile();
+                ApplyProfileTheme(&g_profile);
+            }
+        }
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + cardH));
+        ImGui::Dummy(ImVec2(W, fs * 0.9f));
     }
 
-    // Close to Tray
-    if (ImGui::Checkbox(T(S_SET_CLOSE_TRAY), &g_closeToTray)) {
-        ProfileLock lock;
-        g_profile.closeToTray = g_closeToTray ? 1 : 0;
-        SaveProfile();
+    // ---- Section: interface (language) --------------------------------------
+    MockupSectionLabel(T(S_ST_SEC_INTERFACE));
+    {
+        const float rowH = fs * 3.4f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + rowH), kMkCard, 12.0f);
+        MockupRowText(dl, font, fs, p.x + fs * 1.2f, p.y, rowH, T(S_ST_LANG), T(S_ST_LANG_SUB));
+        const float ddW = fs * 6.0f, ddH = fs * 1.9f;
+        const char* langItems[2] = { "RU", "EN" };
+        int langIdx = (g_lang == 1) ? 1 : 0;
+        int picked = MockupDropdown("stLangDd",
+            ImVec2(p.x + W - ddW - fs * 1.2f, p.y + (rowH - ddH) * 0.5f), ddW, ddH,
+            langItems[langIdx], langItems, 2);
+        if (picked >= 0 && picked != langIdx) {
+            {
+                ProfileLock lock;
+                lstrcpynW(g_profile.language, (picked == 1) ? L"en" : L"ru", 8);
+                SaveProfile();
+            }
+            g_lang = picked;
+            UpdateTitle(g_hWnd);
+        }
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + rowH));
+        ImGui::Dummy(ImVec2(W, fs * 0.9f));
     }
 
-    ImGui::Spacing();
-    Section(T(S_SET_LOGGING));
-
-    // Traffic Logging
-    if (ImGui::Checkbox(T(S_SET_TRAFFIC_LOG), &g_connLogging)) {
-        ProfileLock lock;
-        g_profile.trafficLogging = g_connLogging ? 1 : 0;
-        if (g_api.SetTrafficLoggingEnabled) g_api.SetTrafficLoggingEnabled(g_connLogging ? TRUE : FALSE);
-        SaveProfile();
+    // ---- Section: general (four toggle rows in one card) --------------------
+    MockupSectionLabel(T(S_ST_SEC_GENERAL));
+    {
+        const float rowH = fs * 3.4f;
+        const float cardH = rowH * 4.0f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + cardH), kMkCard, 12.0f);
+        for (int i = 1; i < 4; i++) {
+            float ly = p.y + rowH * (float)i;
+            dl->AddLine(ImVec2(p.x + fs * 1.2f, ly), ImVec2(p.x + W - fs * 1.2f, ly), kMkBorder, 1.0f);
+        }
+        const char* titles[4] = { T(S_ST_START), T(S_ST_TRAY), T(S_ST_TRAFFIC), T(S_ST_EVERY) };
+        const char* subs[4] = { T(S_ST_START_SUB), T(S_ST_TRAY_SUB), T(S_ST_TRAFFIC_SUB), T(S_ST_EVERY_SUB) };
+        const bool vals[4] = { GetAutostartWithWindows(), g_closeToTray != 0,
+            g_connLogging != 0, g_profile.logEveryConnection != 0 };
+        for (int i = 0; i < 4; i++) {
+            float y = p.y + rowH * (float)i;
+            if (ToggleRow(p.x, W, y, rowH, titles[i], subs[i], vals[i], nullptr)) {
+                if (i == 0) {
+                    SetAutostartWithWindows(!vals[0]);
+                } else if (i == 1) {
+                    ProfileLock lock;
+                    g_closeToTray = g_closeToTray ? 0 : 1;
+                    g_profile.closeToTray = g_closeToTray ? 1 : 0;
+                    SaveProfile();
+                } else if (i == 2) {
+                    ProfileLock lock;
+                    g_connLogging = g_connLogging ? 0 : 1;
+                    g_profile.trafficLogging = g_connLogging ? 1 : 0;
+                    if (g_api.SetTrafficLoggingEnabled) g_api.SetTrafficLoggingEnabled(g_connLogging ? TRUE : FALSE);
+                    SaveProfile();
+                } else {
+                    ProfileLock lock;
+                    g_profile.logEveryConnection = g_profile.logEveryConnection ? 0 : 1;
+                    SaveProfile();
+                }
+            }
+        }
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + cardH));
+        ImGui::Dummy(ImVec2(W, fs * 0.9f));
     }
 
-    // Log every repeat connection
-    bool logEvery = (g_profile.logEveryConnection != 0);
-    if (ImGui::Checkbox(T(S_SET_LOG_EVERY), &logEvery)) {
-        ProfileLock lock;
-        g_profile.logEveryConnection = logEvery ? 1 : 0;
-        SaveProfile();
-    }
+    // ---- Section: VPN (server sync) -----------------------------------------
+    MockupSectionLabel(T(S_ST_SEC_VPN));
+    {
+        const float cardPad = fs * 1.2f;
+        const float inputH = fs * 2.1f;
+        const float btnH = fs * 2.5f;
+        const float cardH = cardPad * 2.0f + inputH * 2.0f + btnH + fs * 1.6f;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + cardH), kMkCard, 12.0f);
 
-    ImGui::Spacing();
-    ImGui::Spacing();
-    Section(T(S_SET_SERVERSYNC));
+        char srvUrlBuf[512] = "";
+        char fltTokBuf[256] = "";
+        WideCharToMultiByte(CP_UTF8, 0, g_profile.pecSync.serverUrl, -1, srvUrlBuf, sizeof(srvUrlBuf), nullptr, nullptr);
+        WideCharToMultiByte(CP_UTF8, 0, g_profile.pecSync.fleetToken, -1, fltTokBuf, sizeof(fltTokBuf), nullptr, nullptr);
 
-    // Server Sync Configuration
-    char srvUrlBuf[512] = "";
-    char fltTokBuf[256] = "";
-    WideCharToMultiByte(CP_UTF8, 0, g_profile.pecSync.serverUrl, -1, srvUrlBuf, sizeof(srvUrlBuf), nullptr, nullptr);
-    WideCharToMultiByte(CP_UTF8, 0, g_profile.pecSync.fleetToken, -1, fltTokBuf, sizeof(fltTokBuf), nullptr, nullptr);
+        ImGui::SetCursorScreenPos(ImVec2(p.x + cardPad, p.y + cardPad));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(36 / 255.0f, 36 / 255.0f, 36 / 255.0f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(243 / 255.0f, 243 / 255.0f, 243 / 255.0f, 1.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+        ImGui::PushItemWidth(W - cardPad * 2.0f);
+        ImGui::InputTextWithHint("##settingsServerUrl", T(S_ST_SERVER_SUB), srvUrlBuf, sizeof(srvUrlBuf));
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            ProfileLock lock;
+            CopyUtf8ToW(srvUrlBuf, g_profile.pecSync.serverUrl, 512);
+            g_profile.pecSync.enabled = (srvUrlBuf[0] != 0);
+            SaveProfile();
+        }
+        ImGui::Dummy(ImVec2(0, fs * 0.4f));
+        ImGui::InputTextWithHint("##settingsFleetToken", T(S_ST_TOKEN_SUB), fltTokBuf, sizeof(fltTokBuf), ImGuiInputTextFlags_Password);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            ProfileLock lock;
+            CopyUtf8ToW(fltTokBuf, g_profile.pecSync.fleetToken, 256);
+            SaveProfile();
+        }
+        ImGui::PopItemWidth();
+        ImGui::Dummy(ImVec2(0, fs * 0.6f));
+        bool doSync = MockupBigButton("stSyncNow", T(S_BTN_SYNC_SERVER), W - cardPad * 2.0f, btnH);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(2);
+        if (doSync) PecSyncTriggerNow();
 
-    ImGui::Text("Server URL:");
-    if (ImGui::InputText("##settingsServerUrl", srvUrlBuf, sizeof(srvUrlBuf))) {
-        ProfileLock lock;
-        CopyUtf8ToW(srvUrlBuf, g_profile.pecSync.serverUrl, 512);
-        g_profile.pecSync.enabled = (srvUrlBuf[0] != 0);
-        SaveProfile();
-    }
-
-    ImGui::Text("Fleet Token:");
-    if (ImGui::InputText("##settingsFleetToken", fltTokBuf, sizeof(fltTokBuf), ImGuiInputTextFlags_Password)) {
-        ProfileLock lock;
-        CopyUtf8ToW(fltTokBuf, g_profile.pecSync.fleetToken, 256);
-        SaveProfile();
-    }
-
-    ImGui::Spacing();
-    if (ImGui::Button(T(S_BTN_SYNC_SERVER), ImVec2(240, 0))) {
-        PecSyncTriggerNow();
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + cardH));
+        ImGui::Dummy(ImVec2(W, fs * 1.0f));
     }
 }
 
@@ -2961,18 +2770,19 @@ static void RenderOverviewTab()
     (void)syncStatus;
 
     // ---- Page-local mockup palette -----------------------------------------
-    // MOCKUP-UI-2: near-pure-black canvas and softer cards to match the mockup.
-    const ImU32 kCanvas  = IM_COL32(9, 9, 10, 255);
-    const ImU32 kCard    = IM_COL32(27, 27, 29, 255);
-    const ImU32 kFrame   = IM_COL32(40, 40, 43, 255);
-    const ImU32 kBorder  = IM_COL32(255, 255, 255, 14);
-    const ImU32 kText    = IM_COL32(242, 242, 242, 255);
-    const ImU32 kMuted   = IM_COL32(152, 152, 156, 255);
-    const ImU32 kFaint   = IM_COL32(112, 112, 116, 255);
-    const ImU32 kGreen   = IM_COL32(46, 204, 113, 255);
+    // MOCKUP-UI-5: sampled from the home mockup — #1A1A1A canvas, #2E2E2E
+    // cards, #242424 insets, white text, gray sublabels; strictly grayscale.
+    const ImU32 kCanvas  = IM_COL32(26, 26, 26, 255);
+    const ImU32 kCard    = IM_COL32(46, 46, 46, 255);
+    const ImU32 kFrame   = IM_COL32(36, 36, 36, 255);
+    const ImU32 kBorder  = IM_COL32(255, 255, 255, 26);
+    const ImU32 kText    = IM_COL32(243, 243, 243, 255);
+    const ImU32 kMuted   = IM_COL32(178, 183, 203, 255);
+    const ImU32 kFaint   = IM_COL32(138, 142, 159, 255);
+    const ImU32 kAccent  = IM_COL32(232, 232, 232, 255);
     const ImU32 kAmber   = IM_COL32(240, 173, 78, 255);
-    const ImU32 kCircleOn  = IM_COL32(246, 246, 246, 255);
-    const ImU32 kCircleOff = IM_COL32(62, 62, 66, 255);
+    const ImU32 kCircleOn  = IM_COL32(214, 214, 214, 255);
+    const ImU32 kCircleOff = IM_COL32(58, 58, 58, 255);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* font = ImGui::GetFont();
@@ -3005,7 +2815,7 @@ static void RenderOverviewTab()
         const ImVec2 rc(pos.x + colW - rowH * 0.5f - 2.0f, pos.y + rowH * 0.5f);
         const float rr = fs * 0.62f;
         dl->AddCircleFilled(rc, rr + 5.0f, kCard, 0);
-        HomeDrawRefresh(dl, rc, rr, g_isSyncing ? kGreen : kText, refreshSpin);
+        HomeDrawRefresh(dl, rc, rr, g_isSyncing ? kMuted : kText, refreshSpin);
         ImGui::Dummy(ImVec2(0, rowH + fs * 0.25f));
         const bool rowHover = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         // the refresh circle is on the right of the dummy row
@@ -3036,11 +2846,11 @@ static void RenderOverviewTab()
         TrayUpdateTip(TW(g_proxyEnabled ? S_STATUS_ACTIVE : S_STATUS_PAUSED));
     }
 
-    // glow + disc
+    // glow + disc (mockup: light-gray disc when connected, neutral glow)
     const bool connected = xr.running;
     if (connected) {
-        dl->AddCircleFilled(btnCenter, btnD * 0.5f + 14.0f, IM_COL32(46, 204, 113, 22), 0);
-        dl->AddCircleFilled(btnCenter, btnD * 0.5f + 7.0f, IM_COL32(46, 204, 113, 38), 0);
+        dl->AddCircleFilled(btnCenter, btnD * 0.5f + 14.0f, IM_COL32(232, 232, 232, 14), 0);
+        dl->AddCircleFilled(btnCenter, btnD * 0.5f + 7.0f, IM_COL32(232, 232, 232, 26), 0);
     }
     ImU32 disc = connected ? kCircleOn : (hovered ? IM_COL32(78, 78, 78, 255) : kCircleOff);
     if (pressed) disc = connected ? IM_COL32(210, 210, 210, 255) : IM_COL32(96, 96, 96, 255);
@@ -3062,7 +2872,7 @@ static void RenderOverviewTab()
     int captionId;
     ImU32 captionCol;
     if (!g_syncEverSucceeded && !xr.enabled) { captionId = S_HOME_WAITING; captionCol = kMuted; }
-    else if (connected && g_proxyEnabled)    { captionId = S_HOME_CONNECTED; captionCol = kGreen; }
+    else if (connected && g_proxyEnabled)    { captionId = S_HOME_CONNECTED; captionCol = kText; }
     else                                     { captionId = S_HOME_STOPPED; captionCol = kFaint; }
     HomeDrawSpacedText(dl, font, fs * 1.15f, ImVec2(centerX, ImGui::GetCursorScreenPos().y + fs * 0.9f),
         T(captionId), captionCol, fs * 0.22f);
@@ -3123,7 +2933,8 @@ static void RenderOverviewTab()
         ImGui::Dummy(ImVec2(0, pillH + fs * 0.9f));
     }
 
-    // ---- Subscription card (mockup: header, sync line, big GB bar, thanks) ---
+    // ---- Subscription card (mockup: header, sync line, GB bar, thanks,
+    // expiry and the server list all live INSIDE one card) ---------------------
     {
         const float padX = 16.0f;
         const float headH = fs * 1.25f;
@@ -3131,7 +2942,11 @@ static void RenderOverviewTab()
         const float bigBarH = fs * 1.6f + 26.0f;
         const float thanksH = fs * 2.5f;
         const float expH = fs * 1.5f;
-        const float cardH = 14.0f + headH + subH + bigBarH + thanksH + expH + 12.0f;
+        // MOCKUP-UI-5: server rows are part of the card, separated by hairlines
+        const float srvRowH = 52.0f;
+        const int srvCount = (std::max)(0, xr.serverCount);
+        const float srvBlockH = srvCount > 0 ? (fs * 0.7f + srvCount * srvRowH) : 0.0f;
+        const float cardH = 14.0f + headH + subH + bigBarH + thanksH + expH + srvBlockH + 12.0f;
         ImVec2 pos(colX, ImGui::GetCursorScreenPos().y);
         dl->AddRectFilled(pos, ImVec2(pos.x + colW, pos.y + cardH), kCard, kDsgRadius + 2.0f);
         dl->AddRect(pos, ImVec2(pos.x + colW, pos.y + cardH), kBorder, kDsgRadius + 2.0f, 0, 1.0f);
@@ -3146,7 +2961,7 @@ static void RenderOverviewTab()
             kText, profName.c_str());
         const float dotsX = pos.x + colW - padX;
         const ImVec2 rrc(dotsX - fs * 1.15f, y + headH * 0.5f);
-        HomeDrawRefresh(dl, rrc, fs * 0.42f, g_isSyncing ? kGreen : kMuted, refreshSpin);
+        HomeDrawRefresh(dl, rrc, fs * 0.42f, g_isSyncing ? kText : kMuted, refreshSpin);
         for (int i = 0; i < 3; ++i)
             dl->AddCircleFilled(ImVec2(dotsX - 2.0f - (float)i * 7.0f, y + headH * 0.5f), 1.8f, kFaint, 0);
         ImGui::Dummy(ImVec2(0, headH));
@@ -3197,7 +3012,7 @@ static void RenderOverviewTab()
                 float inset = (bmax.y - bmin.y) * 0.5f;
                 ImVec2 fmin(bmin.x + inset, bmax.y - inset - fh);
                 ImVec2 fmax(bmin.x + inset + (bmax.x - bmin.x - inset * 2.0f) * ratio, bmax.y - inset);
-                ImU32 fill = ratio > 0.9f ? kAmber : kGreen;
+                ImU32 fill = ratio > 0.9f ? kAmber : kAccent;
                 dl->AddRectFilled(fmin, fmax, fill, fh * 0.5f);
             }
             char bigLine[64];
@@ -3235,25 +3050,18 @@ static void RenderOverviewTab()
                 _snprintf_s(expLine, sizeof(expLine), _TRUNCATE, "%s", T(S_HOME_NOEXPIRE));
             ImVec2 ts = font->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0.0f, expLine);
             dl->AddText(font, fs * 0.85f, ImVec2(pos.x + (colW - ts.x) * 0.5f,
-                pos.y + cardH - expH + (expH - fs * 0.85f) * 0.5f), kMuted, expLine);
+                pos.y + cardH - expH - srvBlockH + (expH - fs * 0.85f) * 0.5f), kMuted, expLine);
+            y += expH;
         }
 
-        ImGui::Dummy(ImVec2(0, cardH + fs * 0.9f));
-    }
-
-    // ---- Server rows -----------------------------------------------------------
-    if (xr.serverCount > 0) {
-        const float rowH = 58.0f;
-        const float rowGap = 8.0f;
-        for (int i = 0; i < xr.serverCount; ++i) {
+        // server rows inside the card, hairline-separated, like the mockup
+        for (int i = 0; i < srvCount; ++i) {
             const PecXrayServer& srv = xr.servers[i];
-            ImVec2 pos(colX, ImGui::GetCursorScreenPos().y);
+            dl->AddLine(ImVec2(pos.x + padX, y), ImVec2(pos.x + colW - padX, y), kBorder, 1.0f);
+            const float rowY = y + fs * 0.7f;
             const bool selected = (i == g_homeSel);
-            dl->AddRectFilled(pos, ImVec2(pos.x + colW, pos.y + rowH), kCard, kDsgRadius);
-            dl->AddRect(pos, ImVec2(pos.x + colW, pos.y + rowH),
-                selected ? kGreen : kBorder, kDsgRadius, 0, selected ? 1.6f : 1.0f);
 
-            HomeDrawFlag(dl, ImVec2(pos.x + 30.0f, pos.y + rowH * 0.5f), HomeDetectFlag(srv.name));
+            HomeDrawFlag(dl, ImVec2(pos.x + 30.0f, rowY + srvRowH * 0.5f), HomeDetectFlag(srv.name));
 
             // Mockup shows only the country name: drop a leading flag emoji
             // (regional-indicator pair, e.g. "🇫🇮 Финляндия Vless") and/or a
@@ -3282,177 +3090,61 @@ static void RenderOverviewTab()
                     if (hasCyr) nameU8.erase(0, 3);
                 }
             }
-            dl->AddText(font, fs * 1.02f, ImVec2(pos.x + 52.0f, pos.y + 11.0f), kText, nameU8.c_str());
+            if (selected) {
+                dl->AddRectFilled(ImVec2(pos.x + 6.0f, rowY + 3.0f),
+                    ImVec2(pos.x + colW - 6.0f, rowY + srvRowH - 3.0f),
+                    IM_COL32(255, 255, 255, 12), kDsgRadius);
+            }
+            dl->AddText(font, fs * 1.0f, ImVec2(pos.x + 52.0f, rowY + 10.0f), kText, nameU8.c_str());
             std::string metaU8 = srv.meta[0] ? WToUtf8(srv.meta) : std::string("VLESS / REALITY");
-            dl->AddText(font, fs * 0.78f, ImVec2(pos.x + 52.0f, pos.y + 32.0f), kMuted, metaU8.c_str());
+            dl->AddText(font, fs * 0.78f, ImVec2(pos.x + 52.0f, rowY + 30.0f), kMuted, metaU8.c_str());
 
             float rightEdge = pos.x + colW - 16.0f;
             if (i == 0) {
                 const char* tag = T(S_HOME_PRIMARY);
                 float tw = font->CalcTextSizeA(fs * 0.72f, FLT_MAX, 0.0f, tag).x;
-                ImVec2 tmin(rightEdge - tw - 16.0f, pos.y + (rowH - fs * 0.72f - 8.0f) * 0.5f);
+                ImVec2 tmin(rightEdge - tw - 16.0f, rowY + (srvRowH - fs * 0.72f - 8.0f) * 0.5f);
                 ImVec2 tmax(rightEdge, tmin.y + fs * 0.72f + 8.0f);
-                dl->AddRectFilled(tmin, tmax, IM_COL32(46, 204, 113, 34), (tmax.y - tmin.y) * 0.5f);
-                dl->AddText(font, fs * 0.72f, ImVec2(tmin.x + 8.0f, tmin.y + 4.0f), kGreen, tag);
+                dl->AddRectFilled(tmin, tmax, IM_COL32(232, 232, 232, 30), (tmax.y - tmin.y) * 0.5f);
+                dl->AddText(font, fs * 0.72f, ImVec2(tmin.x + 8.0f, tmin.y + 4.0f), kAccent, tag);
                 rightEdge = tmin.x - 8.0f;
             }
             // "⋯" affordance
-            dl->AddCircleFilled(ImVec2(rightEdge - 12.0f, pos.y + rowH * 0.5f), 1.8f, kFaint, 0);
-            dl->AddCircleFilled(ImVec2(rightEdge - 5.0f, pos.y + rowH * 0.5f), 1.8f, kFaint, 0);
-            dl->AddCircleFilled(ImVec2(rightEdge + 2.0f, pos.y + rowH * 0.5f), 1.8f, kFaint, 0);
-
-            ImGui::Dummy(ImVec2(0, rowH));
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                if (ImGui::IsMouseClicked(0)) g_homeSel = i;
-            }
-            if (i != xr.serverCount - 1) ImGui::Dummy(ImVec2(0, rowGap));
+            dl->AddCircleFilled(ImVec2(rightEdge - 12.0f, rowY + srvRowH * 0.5f), 1.8f, kFaint, 0);
+            dl->AddCircleFilled(ImVec2(rightEdge - 5.0f, rowY + srvRowH * 0.5f), 1.8f, kFaint, 0);
+            dl->AddCircleFilled(ImVec2(rightEdge + 2.0f, rowY + srvRowH * 0.5f), 1.8f, kFaint, 0);
+            y += srvRowH;
         }
-    } else {
+
+        ImGui::Dummy(ImVec2(0, cardH + fs * 0.9f));
+        // row hit-testing over the whole card area
+        {
+            const ImVec2 mp = ImGui::GetMousePos();
+            if (mp.x > 0 && srvCount > 0 && mp.x >= pos.x && mp.x <= pos.x + colW) {
+                const float rowsTop = pos.y + cardH - srvBlockH + fs * 0.7f;
+                if (mp.y >= rowsTop && mp.y <= rowsTop + srvCount * srvRowH) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ImGui::IsMouseClicked(0)) {
+                        int idx = (int)((mp.y - rowsTop) / srvRowH);
+                        if (idx >= 0 && idx < srvCount) g_homeSel = idx;
+                    }
+                }
+            }
+        }
+    }
+
+    if (xr.serverCount <= 0) {
         const char* msg = xr.reason[0] ? XrayReasonText(xr.reason) : T(S_HOME_WAITING);
         dl->AddText(font, fs * 0.9f,
             ImVec2(colX, ImGui::GetCursorScreenPos().y), kMuted, msg);
         ImGui::Dummy(ImVec2(0, fs * 1.4f));
     }
 
-    // ---- Bottom tab bar (mockup: home / router / settings pill) --------------
-    // Anchored to the bottom edge of the visible page viewport (mockup-style
-    // floating bar), not after the scrolling content.
-    {
-        const float barH = fs * 2.3f;
-        const float itemW = 64.0f;
-        const float barW = itemW * 3.0f + 12.0f;
-        // reserve space so scrolled content never hides behind the floating bar
-        ImGui::Dummy(ImVec2(0, barH + fs * 0.8f));
-        // window Pos is absolute and does not shift with scrolling, so the bar
-        // stays pinned to the bottom of the visible child viewport even when
-        // the (long) server list makes the page scrollable.
-        float barY = ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - barH - fs * 0.5f;
-        ImGui::SetCursorScreenPos(ImVec2(colX, barY));
-        ImVec2 bmin(centerX - barW * 0.5f, barY);
-        ImVec2 bmax(bmin.x + barW, bmin.y + barH);
-        dl->AddRectFilled(bmin, bmax, kCard, barH * 0.5f);
-        dl->AddRect(bmin, bmax, kBorder, barH * 0.5f, 0, 1.0f);
-
-        struct { const char* glyph; int tab; } tabs[3] = {
-            { "\xe2\x8c\x82", 0 },  // ⌂ home
-            { "\xf0\x9f\x94\x80", 4 },  // 🔀 router -> connections
-            { "\xe2\x9a\x99", 6 },  // ⚙ settings
-        };
-        ImGui::Dummy(ImVec2(0, barH));
-        const ImVec2 mp = ImGui::GetMousePos();
-        for (int i = 0; i < 3; ++i) {
-            const float ix = bmin.x + 6.0f + itemW * (float)i + itemW * 0.5f;
-            const ImVec2 ic(ix, (bmin.y + bmax.y) * 0.5f);
-            const bool active = (g_activeTab == tabs[i].tab);
-            if (active)
-                dl->AddCircleFilled(ic, fs * 1.05f, kFrame, 0);
-            ImVec2 ts = font->CalcTextSizeA(fs * 1.05f, FLT_MAX, 0.0f, tabs[i].glyph);
-            dl->AddText(font, fs * 1.05f, ImVec2(ic.x - ts.x * 0.5f, ic.y - ts.y * 0.5f),
-                active ? kText : kMuted, tabs[i].glyph);
-            if (mp.x > 0 && fabs(mp.x - ic.x) <= itemW * 0.5f && fabs(mp.y - ic.y) <= barH * 0.5f) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                if (ImGui::IsMouseClicked(0)) g_activeTab = tabs[i].tab;
-            }
-        }
-        ImGui::Dummy(ImVec2(0, fs * 0.6f));
-    }
+    // MOCKUP-UI-4: the per-page tab bar moved into the shared RenderMockupTabBar
+    // rendered by RenderTabs for every page, so all pages share one shell.
     (void)kCanvas;
 }
 
-// -----------------------------------------------------------------------------
-// GUI-REDESIGN-1: persistent sidebar navigation + page dispatcher
-// -----------------------------------------------------------------------------
-static void RenderHero()
-{
-    // GUI-REDESIGN-2: hero is a rounded gradient card with glow border.
-    const float heroH = 74.0f;
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-    float w = ImGui::GetContentRegionAvail().x;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-
-    // Accent -> canvas horizontal gradient, fully rounded panel. ImGui's
-    // multi-color rect has no rounding, so we overdraw the four corners with
-    // the canvas background and re-stroke the rounded outline on top.
-    ImU32 cL = ImGui::GetColorU32(PecTheme::HeroLeft);
-    ImU32 cR = ImGui::GetColorU32(PecTheme::HeroRight);
-    dl->AddRectFilledMultiColor(pos, ImVec2(pos.x + w, pos.y + heroH), cL, cR, cR, cL);
-    const float r = kDsgRadius;
-    ImU32 canvas = ImGui::GetColorU32(PecTheme::CanvasBg);
-    dl->PathClear();
-    dl->PathArcToFast(ImVec2(pos.x + r, pos.y + r), r, 8, 12); dl->PathFillConvex(canvas);
-    dl->PathClear();
-    dl->PathArcToFast(ImVec2(pos.x + w - r, pos.y + r), r, 12, 16); dl->PathFillConvex(canvas);
-    dl->PathClear();
-    dl->PathArcToFast(ImVec2(pos.x + w - r, pos.y + heroH - r), r, 0, 4); dl->PathFillConvex(canvas);
-    dl->PathClear();
-    dl->PathArcToFast(ImVec2(pos.x + r, pos.y + heroH - r), r, 4, 8); dl->PathFillConvex(canvas);
-    dl->AddRect(pos, ImVec2(pos.x + w, pos.y + heroH),
-        ImGui::GetColorU32(PecTheme::AccentGlow), r, 0, 1.0f);
-
-    PecXraySnapshot xr;
-    PecXrayGetSnapshot(&xr);
-
-    wchar_t winUser[128] = { 0 };
-    DWORD uLen = 128;
-    GetUserNameW(winUser, &uLen);
-
-    float groupTop = ImGui::GetCursorPosY();
-    ImGui::BeginGroup();
-    ImGui::Dummy(ImVec2(0, 8));
-    ImGui::Indent(18.0f);
-    if (g_proxyEnabled) {
-        ImGui::SetWindowFontScale(1.25f);
-        ImGui::TextColored(PecTheme::SuccessDirect, "● %s", T(S_HERO_ROUTING));
-        ImGui::SetWindowFontScale(1.0f);
-    } else {
-        ImGui::SetWindowFontScale(1.25f);
-        ImGui::TextColored(PecTheme::WarningAlert, "⏸ %s", T(S_HERO_PAUSED_SUB));
-        ImGui::SetWindowFontScale(1.0f);
-    }
-    char sub[256];
-    snprintf(sub, sizeof(sub), "%s · %s", WToUtf8(winUser).c_str(),
-        g_profile.pecSync.serverUrl[0] ? WToUtf8(g_profile.pecSync.serverUrl).c_str() : "—");
-    ImGui::TextColored(ImVec4(1, 1, 1, 0.65f), "%s", sub);
-    ImGui::Unindent(18.0f);
-    ImGui::EndGroup();
-
-    // Right side: Xray state chip inside the hero
-    {
-        const char* chipText;
-        ImVec4 chipCol;
-        if (xr.running) {
-            char buf[96];
-            snprintf(buf, sizeof(buf), "⚡ Xray %s", WToUtf8(xr.version).c_str());
-            static char chipRun[96];
-            snprintf(chipRun, sizeof(chipRun), "%s", buf);
-            chipText = chipRun; chipCol = PecTheme::SuccessDirect;
-        } else if (xr.enabled) {
-            chipText = "⏸ Xray"; chipCol = PecTheme::WarningAlert;
-        } else if (xr.reason[0]) {
-            chipText = "🚫 Xray"; chipCol = ImVec4(1, 1, 1, 0.75f);
-        } else {
-            chipText = "🚫 Xray"; chipCol = ImVec4(1, 1, 1, 0.5f);
-        }
-        ImVec2 ts = ImGui::CalcTextSize(chipText);
-        ImVec2 chipPos(pos.x + w - ts.x - 36.0f, pos.y + (heroH - ts.y) * 0.5f);
-        dl->AddRectFilled(ImVec2(chipPos.x - 12, chipPos.y - 7),
-            ImVec2(chipPos.x + ts.x + 12, chipPos.y + ts.y + 7),
-            ImGui::GetColorU32(ImVec4(0, 0, 0, 0.28f)), 12.0f);
-        dl->AddText(chipPos, ImGui::GetColorU32(chipCol), chipText);
-        if (ImGui::IsMouseHoveringRect(ImVec2(chipPos.x - 12, chipPos.y - 7),
-                ImVec2(chipPos.x + ts.x + 12, chipPos.y + ts.y + 7))) {
-            if (xr.running)
-                ImGui::SetTooltip("Xray %ls · 127.0.0.1:%d · %d srv", xr.version, xr.socksPort, xr.serverCount);
-            else if (xr.enabled)
-                ImGui::SetTooltip("%s", T(S_XRAY_STOPPED));
-            else if (xr.reason[0])
-                ImGui::SetTooltip("%s", XrayReasonText(xr.reason));
-        }
-    }
-    float used = ImGui::GetCursorPosY() - groupTop;
-    ImGui::Dummy(ImVec2(0, heroH > used ? heroH - used : 0.0f));
-}
 
 // -----------------------------------------------------------------------------
 // GUI-REDESIGN-1/2: dedicated Xray page
@@ -3474,9 +3166,9 @@ static void RenderXrayPage()
     BeginStatusCard("xrStatusCard", ImVec2(cardW, 150.0f));
     CardTitle(T(S_XRAY_STATUS_CARD));
     if (xr.running) {
-        RenderPill(T(S_XRAY_RUNNING), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
+        RenderPill(T(S_XRAY_RUNNING), PecTheme::CardBgHover, PecTheme::TextPrimary);
     } else if (xr.enabled) {
-        RenderPill(T(S_XRAY_STOPPED), ImVec4(0.35f, 0.24f, 0.05f, 1.0f), PecTheme::WarningAlert);
+        RenderPill(T(S_XRAY_STOPPED), PecTheme::FrameBg, PecTheme::TextSecondary);
     } else {
         RenderPill(T(S_XRAY_OFF), PecTheme::FrameBg, PecTheme::TextMuted);
     }
@@ -3518,7 +3210,7 @@ static void RenderXrayPage()
         if (xr.proxyUser[0]) snprintf(userBuf, sizeof(userBuf), "%s", WToUtf8(xr.proxyUser).c_str());
         CardKV(T(S_XRAY_USER), userBuf);
         ImGui::Spacing();
-        RenderPill(T(S_STATUS_SYNC_OK), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
+        RenderPill(T(S_STATUS_SYNC_OK), PecTheme::CardBgHover, PecTheme::TextPrimary);
     } else if (xr.reason[0]) {
         RenderPill(XrayReasonText(xr.reason), ImVec4(0.35f, 0.10f, 0.10f, 1.0f), PecTheme::DangerRed);
         ImGui::Spacing();
@@ -3559,151 +3251,118 @@ static void RenderXrayPage()
     RenderSubscriptionServersSection();
 }
 
+
 // -----------------------------------------------------------------------------
-// GUI-REDESIGN-1: persistent sidebar navigation + page dispatcher
+// MOCKUP-UI-5: unified mockup shell for EVERY page.
+// One canvas (#1A1A1A), one centered content column and the same floating
+// pill tab bar at the bottom — exactly like the three mockups. The status
+// strip from MOCKUP-UI-4 is gone (the mockups have none); sync/xray state is
+// shown on the home page itself. The old GUI-REDESIGN header + sidebar were
+// physically deleted (MOCKUP-UI-7) — this shell is the only shell.
 // -----------------------------------------------------------------------------
-static bool RenderNavItem(int idx, const char* icon, const char* label)
+
+// MOCKUP-UI-5: bottom pill bar exactly like the mockups: a #222222 rounded
+// bar floating over the canvas with three glyph buttons; the active one sits
+// on a #3A3A3A rounded-rect highlight (wider than tall). ⌂ = home, the
+// hand-drawn crossing arrows = split tunnel (tab 3 — U+1F500 is missing from
+// the embedded font and rendered as tofu, and the mockup's middle pill is the
+// tunnel page, not Connections), ⚙ = settings.
+static void RenderMockupTabBar()
 {
-    const float rowH = 38.0f;
-    const float railW = ImGui::GetContentRegionAvail().x;
-    ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    bool active = (g_activeTab == idx);
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    const ImU32 kBar    = IM_COL32(34, 34, 34, 255);   // #222222
+    const ImU32 kActive = IM_COL32(58, 58, 58, 255);   // #3A3A3A
+    const ImU32 kText   = IM_COL32(255, 255, 255, 255);
+    const ImU32 kMuted  = IM_COL32(184, 184, 188, 255);
 
-    if (active) {
-        dl->AddRectFilled(ImVec2(p.x, p.y), ImVec2(p.x + railW, p.y + rowH),
-            ImGui::GetColorU32(PecTheme::SidebarActive), 8.0f);
-        dl->AddRectFilled(ImVec2(p.x, p.y + 8), ImVec2(p.x + 3.0f, p.y + rowH - 8),
-            ImGui::GetColorU32(PecTheme::PrimaryAccent), 1.5f);
-    } else if (ImGui::IsMouseHoveringRect(p, ImVec2(p.x + railW, p.y + rowH))) {
-        dl->AddRectFilled(ImVec2(p.x, p.y), ImVec2(p.x + railW, p.y + rowH),
-            ImGui::GetColorU32(ImVec4(PecTheme::PrimaryAccent.x, PecTheme::PrimaryAccent.y,
-                PecTheme::PrimaryAccent.z, 0.10f)), 8.0f);
-    }
+    const float barH = fs * 2.3f;
+    const float itemW = 60.0f;
+    const float barW = itemW * 3.0f;
+    // reserve space so scrolled content never hides behind the floating bar
+    ImGui::Dummy(ImVec2(0, barH + fs * 0.8f));
+    // window Pos is absolute and does not shift with scrolling, so the bar
+    // stays pinned to the bottom of the visible child viewport even when the
+    // (long) content makes the page scrollable.
+    float barY = ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - barH - fs * 0.5f;
+    const float centerX = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() * 0.5f;
+    ImVec2 bmin(centerX - barW * 0.5f, barY);
+    ImVec2 bmax(bmin.x + barW, bmin.y + barH);
+    dl->AddRectFilled(bmin, bmax, kBar, barH * 0.5f);
 
-    char id[32];
-    snprintf(id, sizeof(id), "##nav%d", idx);
-    bool clicked = false;
-    if (ImGui::InvisibleButton(id, ImVec2(railW, rowH))) clicked = true;
-
-    ImVec2 iconPos(p.x + 14.0f, p.y + (rowH - ImGui::GetTextLineHeight()) * 0.5f);
-    dl->AddText(iconPos, ImGui::GetColorU32(active ? PecTheme::PrimaryAccent : PecTheme::TextMuted), icon);
-    ImVec2 textPos(p.x + 40.0f, iconPos.y);
-    dl->AddText(textPos, ImGui::GetColorU32(active ? PecTheme::TextPrimary : PecTheme::TextSecondary), label);
-    return clicked;
-}
-
-static void RenderSidebar()
-{
-    const float railW = 200.0f;
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, PecTheme::SidebarBg);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 14));
-    ImGui::BeginChild("pecSidebar", ImVec2(railW, 0), ImGuiChildFlags_None,
-        ImGuiWindowFlags_NoScrollbar);
-
-    // GUI-REDESIGN-2: grouped navigation (monitoring / infrastructure / system)
-    struct NavDef { int idx; const char* icon; int strId; };
-    struct NavGroup { int headerId; const NavDef* items; int count; };
-    const NavDef monitor[] = {
-        { 0, "●",  S_NAV_OVERVIEW },
-        { 4, "🔀", S_NAV_CONN },
-        { 5, "📄", S_NAV_LOGS },
+    struct { const char* glyph; int tab; bool router; } tabs[3] = {
+        { "\xe2\x8c\x82", 0, false },  // ⌂ home
+        { "",             3, true  },  // crossing arrows -> split tunnel
+        { "\xe2\x9a\x99", 6, false },  // ⚙ settings
     };
-    const NavDef infra[] = {
-        { 1, "⚡", S_NAV_XRAY },
-        { 2, "🖥", S_NAV_SERVERS },
-        { 3, "📋", S_NAV_RULES },
-    };
-    const NavDef system[] = {
-        { 6, "⚙", S_NAV_SETTINGS },
-    };
-    const NavGroup groups[] = {
-        { S_NAV_GROUP_MONITOR, monitor, 3 },
-        { S_NAV_GROUP_INFRA,   infra,   3 },
-        { S_NAV_GROUP_SYSTEM,  system,  1 },
-    };
-
-    for (int gi = 0; gi < 3; ++gi) {
-        const NavGroup& g = groups[gi];
-        if (gi > 0) {
-            ImGui::Spacing();
-            ImGui::Spacing();
-            ImVec2 sepP = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddLine(
-                ImVec2(sepP.x + 4, sepP.y + 4),
-                ImVec2(sepP.x + ImGui::GetContentRegionAvail().x - 4, sepP.y + 4),
-                ImGui::GetColorU32(PecTheme::BorderLight), 1.0f);
-            ImGui::Dummy(ImVec2(0, 10));
+    ImGui::Dummy(ImVec2(0, barH));
+    const ImVec2 mp = ImGui::GetMousePos();
+    for (int i = 0; i < 3; ++i) {
+        const float ix = bmin.x + itemW * (float)i + itemW * 0.5f;
+        const ImVec2 ic(ix, (bmin.y + bmax.y) * 0.5f);
+        const bool active = (g_activeTab == tabs[i].tab);
+        if (active)
+            dl->AddRectFilled(ImVec2(ic.x - 24.0f, ic.y - 16.0f),
+                ImVec2(ic.x + 24.0f, ic.y + 16.0f), kActive, 14.0f);
+        const ImU32 gc = active ? kText : kMuted;
+        if (tabs[i].router) {
+            const float a = 7.5f;
+            dl->AddLine(ImVec2(ic.x - a, ic.y - 3.5f), ImVec2(ic.x + a, ic.y - 3.5f), gc, 1.6f);
+            dl->AddLine(ImVec2(ic.x + a - 3.2f, ic.y - 6.7f), ImVec2(ic.x + a, ic.y - 3.5f), gc, 1.6f);
+            dl->AddLine(ImVec2(ic.x + a - 3.2f, ic.y - 0.3f), ImVec2(ic.x + a, ic.y - 3.5f), gc, 1.6f);
+            dl->AddLine(ImVec2(ic.x - a, ic.y + 3.5f), ImVec2(ic.x + a, ic.y + 3.5f), gc, 1.6f);
+            dl->AddLine(ImVec2(ic.x - a + 3.2f, ic.y + 0.3f), ImVec2(ic.x - a, ic.y + 3.5f), gc, 1.6f);
+            dl->AddLine(ImVec2(ic.x - a + 3.2f, ic.y + 6.7f), ImVec2(ic.x - a, ic.y + 3.5f), gc, 1.6f);
+        } else {
+            ImVec2 ts = font->CalcTextSizeA(fs * 1.05f, FLT_MAX, 0.0f, tabs[i].glyph);
+            dl->AddText(font, fs * 1.05f, ImVec2(ic.x - ts.x * 0.5f, ic.y - ts.y * 0.5f), gc, tabs[i].glyph);
         }
-        ImGui::SetWindowFontScale(0.70f);
-        ImGui::Dummy(ImVec2(0, 2));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 6);
-        ImGui::TextColored(PecTheme::TextDisabled, "%s", T(g.headerId));
-        ImGui::SetWindowFontScale(1.0f);
-        ImGui::Dummy(ImVec2(0, 4));
-        for (int k = 0; k < g.count; ++k) {
-            const NavDef& n = g.items[k];
-            if (RenderNavItem(n.idx, n.icon, T(n.strId))) g_activeTab = n.idx;
-            ImGui::Dummy(ImVec2(0, 2));
+        if (mp.x > 0 && fabs(mp.x - ic.x) <= itemW * 0.5f && fabs(mp.y - ic.y) <= barH * 0.5f) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (ImGui::IsMouseClicked(0)) g_activeTab = tabs[i].tab;
         }
     }
-
-    // Footer: sync state dot at the bottom of the rail
-    float footerY = ImGui::GetWindowHeight() - 30.0f;
-    if (footerY > 200.0f) {
-        ImGui::Dummy(ImVec2(0, footerY - ImGui::GetCursorPosY()));
-        ImVec4 dot = g_isSyncing ? PecTheme::HoverAccent
-                     : (g_lastSyncError != 0 ? PecTheme::DangerRed
-                     : (g_syncEverSucceeded ? PecTheme::SuccessDirect : PecTheme::TextDisabled));
-        char syncTimeStr[32] = "";
-        if (g_lastSyncTime.wYear > 0)
-            snprintf(syncTimeStr, sizeof(syncTimeStr), "%02d:%02d", g_lastSyncTime.wHour, g_lastSyncTime.wMinute);
-        ImGui::TextColored(dot, "● %s", syncTimeStr[0] ? syncTimeStr : T(S_OV_NEVER));
-    }
-
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-
-    // Rail separator
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x - 1, p.y - ImGui::GetCursorPosY()),
-        ImVec2(p.x - 1, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
-        ImGui::GetColorU32(PecTheme::BorderColor), 1.0f);
+    ImGui::Dummy(ImVec2(0, fs * 0.6f));
 }
 
-// Main Shell Dispatcher (sidebar + page content)
+// Main Shell Dispatcher (unified mockup shell + page content)
 // -----------------------------------------------------------------------------
 static void RenderTabs()
 {
     if (g_activeTab < 0 || g_activeTab > 6) g_activeTab = 0;
 
-    const float railW = 200.0f;
-    const float gap = 14.0f;
 
-    // MOCKUP-UI-2: home (tab 0) renders full-width without the rail; the mockup
-    // bottom tab bar inside the page provides navigation from there.
-    if (g_activeTab != 0) {
-        RenderSidebar();
-        ImGui::SameLine(0, gap);
-    }
-
+    // MOCKUP-UI-5: every page gets the same chrome-less mockup canvas (#1A1A1A)
+    // and a ~600px centered column, like the mockups. No status strip — the
+    // mockups have none; sync/xray state lives on the home page itself.
+    const float colW = (std::min)(ImGui::GetContentRegionAvail().x, 600.0f);
     ImGui::BeginChild("pecPageContent", ImVec2(ImGui::GetContentRegionAvail().x, 0),
         ImGuiChildFlags_None, ImGuiWindowFlags_None);
-
-    switch (g_activeTab) {
-        case 0: RenderOverviewTab(); break;
-        case 1: RenderXrayPage(); break;
-        case 2: RenderProxiesTab(); break;
-        case 3: RenderRulesTab(); break;
-        case 4: RenderConnectionsTab(); break;
-        case 5: RenderEngineLogsTab(); break;
-        case 6: RenderSettingsTab(); break;
-        default: RenderOverviewTab(); break;
+    {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(ImGui::GetWindowPos(),
+            ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(),
+                   ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
+            IM_COL32(26, 26, 26, 255));
+        const float indent = (g_activeTab == 0)
+            ? 0.0f
+            : (ImGui::GetWindowWidth() - colW) * 0.5f;
+        ImGui::Indent((std::max)(0.0f, indent));
+        switch (g_activeTab) {
+            case 0: RenderOverviewTab(); break;
+            case 1: RenderXrayPage(); break;
+            case 2: RenderProxiesTab(); break;
+            case 3: RenderRulesTab(); break;
+            case 4: RenderConnectionsTab(); break;
+            case 5: RenderEngineLogsTab(); break;
+            case 6: RenderSettingsTab(); break;
+            default: RenderOverviewTab(); break;
+        }
+        ImGui::Unindent((std::max)(0.0f, indent));
+        RenderMockupTabBar();
     }
-
     ImGui::EndChild();
-    (void)railW;
 }
 
 // -----------------------------------------------------------------------------
@@ -3876,7 +3535,9 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
             ProfileLock lock;
             PB_ProfileLoad(g_activeProfile, &g_profile);
             ApplyProfileTheme(&g_profile);
-            BOOL dm = !PecTheme::IsLightMode;
+            // The app is dark-only now (mockup shell), so the title bar is
+            // always immersive dark.
+            BOOL dm = TRUE;
             DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dm, sizeof(dm));
             DwmSetWindowAttribute(hWnd, 19, &dm, sizeof(dm));
         }
@@ -4472,11 +4133,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    // Apply Profile Theme (dynamically configured from App Studio Constructor)
+    // Apply Profile Theme (mockup grayscale palette + layout metrics)
     {
         ProfileLock lock;
         ApplyProfileTheme(&g_profile);
-        BOOL darkMode = !PecTheme::IsLightMode;
+        BOOL darkMode = TRUE;
         DwmSetWindowAttribute(g_hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(darkMode));
         DwmSetWindowAttribute(g_hWnd, 19, &darkMode, sizeof(darkMode));
     }
@@ -4624,12 +4285,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         ImGui::Begin("PECAppHost", nullptr, hostFlags);
         ImGui::PopStyleVar(3);
 
-        // MOCKUP-UI-1: the blue hero banner is gone — the mockup home page owns
-        // the top of the viewport. RenderHero() stays for reference only.
-        (void)RenderHero;
-        // MOCKUP-UI-2: the home tab owns the whole viewport — no header strip,
-        // no sidebar rail (the mockup has neither). Other pages keep the shell.
-        if (g_activeTab != 0) RenderHeader();
         ImGui::Spacing();
         RenderTabs();
 
