@@ -78,6 +78,12 @@ enum {
     S_XRAY_RNF_SERVER_OFF, S_XRAY_RNF_NOAUTH,
     /* XRAY-SUBSERVERS-UI-1: subscription endpoints on the Servers page */
     S_SRV_SUB_HEADER, S_SRV_SUB_HINT, S_SRV_SUB_ROLE_PRIMARY, S_SRV_SUB_FAILOVER,
+    /* GUI-REDESIGN-2: command deck shell, page headers, grouped settings */
+    S_NAV_GROUP_MONITOR, S_NAV_GROUP_INFRA, S_NAV_GROUP_SYSTEM,
+    S_OV_SUBTITLE, S_OV_COMMAND, S_OV_RECENT,
+    S_XRAY_SUBTITLE, S_XRAY_SERVERS_TABLE,
+    S_SRV_SUBTITLE, S_RULES_SUBTITLE, S_CONN_SUBTITLE, S_LOG_SUBTITLE, S_SET_SUBTITLE,
+    S_SET_BEHAVIOR, S_SET_LOGGING, S_SET_SERVERSYNC,
     S_COUNT
 };
 
@@ -386,6 +392,22 @@ static const wchar_t* const g_strings[S_COUNT][3] = {
     /* S_SRV_SUB_HINT          */ { L"Управляется сервером PEC. Первый сервер основной, остальные \u2014 резервные.", L"Managed by the PEC server. The first server is primary, the rest are failover targets.", L"由 PEC 服务器管理。第一个服务器为主服务器，其余为备用服务器。" },
     /* S_SRV_SUB_ROLE_PRIMARY  */ { L"основной", L"primary", L"主" },
     /* S_SRV_SUB_FAILOVER      */ { L"резервный", L"failover", L"备用" },
+    /* S_NAV_GROUP_MONITOR     */ { L"МОНИТОРИНГ", L"MONITORING", L"监控" },
+    /* S_NAV_GROUP_INFRA       */ { L"ИНФРАСТРУКТУРА", L"INFRASTRUCTURE", L"基础设施" },
+    /* S_NAV_GROUP_SYSTEM      */ { L"СИСТЕМА", L"SYSTEM", L"系统" },
+    /* S_OV_SUBTITLE           */ { L"Состояние перехвата, ядра и подписки", L"Interception, core and subscription status", L"拦截、内核与订阅状态" },
+    /* S_OV_COMMAND            */ { L"Управление", L"Control", L"控制" },
+    /* S_OV_RECENT             */ { L"Последние события", L"Recent activity", L"最近活动" },
+    /* S_XRAY_SUBTITLE         */ { L"Туннель, подписка и серверы", L"Tunnel, subscription and servers", L"隧道、订阅与服务器" },
+    /* S_XRAY_SERVERS_TABLE    */ { L"Серверы подписки", L"Subscription servers", L"订阅服务器" },
+    /* S_SRV_SUBTITLE          */ { L"Выходные прокси и подписка Xray", L"Outbound proxies and Xray subscription", L"出站代理与 Xray 订阅" },
+    /* S_RULES_SUBTITLE        */ { L"Куда идёт трафик приложений", L"Where application traffic goes", L"应用流量走向" },
+    /* S_CONN_SUBTITLE         */ { L"Живой поток соединений", L"Live connection stream", L"实时连接流" },
+    /* S_LOG_SUBTITLE          */ { L"Служебные сообщения движка", L"Engine diagnostic messages", L"引擎诊断消息" },
+    /* S_SET_SUBTITLE          */ { L"Поведение приложения и подключение", L"App behavior and connection", L"应用行为与连接" },
+    /* S_SET_BEHAVIOR          */ { L"Поведение", L"Behavior", L"行为" },
+    /* S_SET_LOGGING           */ { L"Журналирование", L"Logging", L"日志记录" },
+    /* S_SET_SERVERSYNC        */ { L"Сервер PEC", L"PEC server", L"PEC 服务器" },
 };
 
 #ifdef __cplusplus

@@ -1303,12 +1303,73 @@ static void FlowCheckboxSameLine(const char* label, float spacing = -1.0f)
 static const char* XrayReasonText(const wchar_t* reason);
 static const char* XrayNoteText(const wchar_t* note);
 
+// ============================================================================
+// GUI-REDESIGN-2: design system primitives
+// A single cohesive "console" shell: top bar panel, grouped rail, page
+// headers, elevated cards and mini stat tiles. Everything is painted from
+// PecTheme tokens so all server-pushed palettes keep working.
+// ============================================================================
+static const float kDsgRadius = 10.0f;
+
+static void DsgPanel(const ImVec2& pos, float w, float h, ImU32 bg, ImU32 border)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), bg, kDsgRadius);
+    dl->AddRect(pos, ImVec2(pos.x + w, pos.y + h), border, kDsgRadius, 0, 1.0f);
+}
+
+// Page title + subtitle, drawn at the top of every page.
+static void PageHeader(const char* title, const char* subtitle)
+{
+    ImGui::SetWindowFontScale(1.30f);
+    ImGui::TextColored(PecTheme::TextPrimary, "%s", title);
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::TextColored(PecTheme::TextMuted, "%s", subtitle);
+    ImGui::Spacing();
+    ImGui::Spacing();
+}
+
+// Small framed stat tile: muted caption over a colored value line.
+static void MiniTile(const char* label, const char* value, ImVec4 valueCol, float w, float h = 48.0f)
+{
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(PecTheme::FrameBg), 7.0f);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(PecTheme::BorderLight), 7.0f, 0, 1.0f);
+    ImGui::SetCursorScreenPos(ImVec2(p.x + 10, p.y + 6));
+    ImGui::PushStyleColor(ImGuiCol_Text, PecTheme::TextMuted);
+    ImGui::SetWindowFontScale(0.72f);
+    ImGui::TextUnformatted(label);
+    ImGui::SetWindowFontScale(0.95f);
+    ImGui::PopStyleColor();
+    ImGui::SetCursorScreenPos(ImVec2(p.x + 10, p.y + 24));
+    ImGui::PushStyleColor(ImGuiCol_Text, valueCol);
+    ImGui::SetWindowFontScale(0.95f);
+    ImGui::TextUnformatted(value);
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::PopStyleColor();
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
+}
+
 static void RenderHeader()
 {
+    // GUI-REDESIGN-2: compact top bar painted as one rounded panel.
+    const float headerH = 48.0f;
+    ImVec2 origin = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    DsgPanel(origin, w, headerH, ImGui::GetColorU32(PecTheme::SidebarBg),
+             ImGui::GetColorU32(PecTheme::BorderColor));
+    ImGui::GetWindowDrawList()->AddLine(
+        ImVec2(origin.x + kDsgRadius, origin.y + headerH - 1.0f),
+        ImVec2(origin.x + w - kDsgRadius, origin.y + headerH - 1.0f),
+        ImGui::GetColorU32(PecTheme::AccentGlow), 1.0f);
+
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 14.0f,
+        origin.y + (headerH - ImGui::GetFrameHeight()) * 0.5f));
 
     // Shield Logo Icon + App Title
-    RenderShieldBadge(28.0f);
+    RenderShieldBadge(26.0f);
     ImGui::SameLine(0, 8.0f);
 
     ImGui::AlignTextToFramePadding();
@@ -1402,14 +1463,23 @@ static void RenderHeader()
     }
 
     // Right group: [RU] [EN] [Sync Button] [Status Toggle Button]
-    float btnWidth = 180.0f;
+    // GUI-REDESIGN-2: right-aligned inside the header panel with 14px inset.
+    float btnWidth = 170.0f;
     float syncBtnWidth = 28.0f;
     float flagBtnWidth = 28.0f;
     float gap = 8.0f;
     float totalRightWidth = (flagBtnWidth * 2.0f + 4.0f) + gap + syncBtnWidth + gap + btnWidth;
-    float rightOffset = ImGui::GetWindowWidth() - totalRightWidth - 16.0f;
-    if (rightOffset > ImGui::GetCursorPosX()) ImGui::SameLine(rightOffset);
-    else ImGui::SameLine(0, 10.0f);
+    float rightScreenX = origin.x + w - 14.0f - totalRightWidth;
+    float rightOffset = rightScreenX - ImGui::GetWindowPos().x;
+    if (rightOffset > ImGui::GetCursorPosX()) {
+        ImGui::SameLine(rightOffset);
+        // Vertically center the taller toggle button inside the panel.
+        float btnH = ImGui::GetFrameHeight();
+        if (btnH < headerH - 16.0f)
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (headerH - 16.0f - btnH) * 0.5f);
+    } else {
+        ImGui::SameLine(0, 10.0f);
+    }
 
     // Language Selector with country flags (RU & EN only) placed immediately to the left of sync button
     if (RenderFlagButton("##btnLangRU", 0, g_lang == 0)) {
@@ -1477,6 +1547,7 @@ static char g_ruleSearch[128] = "";
 static void RenderRulesTab()
 {
     ProfileLock lock;
+    PageHeader(T(S_NAV_RULES), T(S_RULES_SUBTITLE));
     const float SEARCH_INPUT_WIDTH = 200.0f;
 
     // Search input & match counter
@@ -1868,6 +1939,7 @@ static bool g_connAutoScroll = true;
 
 static void RenderConnectionsTab()
 {
+    PageHeader(T(S_NAV_CONN), T(S_CONN_SUBTITLE));
     // Search input
     const float SEARCH_INPUT_WIDTH = 200.0f;
     ImGui::PushItemWidth(SEARCH_INPUT_WIDTH);
@@ -2020,6 +2092,7 @@ static bool g_logAutoScroll = true;
 
 static void RenderEngineLogsTab()
 {
+    PageHeader(T(S_NAV_LOGS), T(S_LOG_SUBTITLE));
     // Search input
     const float SEARCH_INPUT_WIDTH = 200.0f;
     ImGui::PushItemWidth(SEARCH_INPUT_WIDTH);
@@ -2223,6 +2296,7 @@ static void RenderSubscriptionServersSection()
 static void RenderProxiesTab()
 {
     ProfileLock lock;
+    PageHeader(T(S_NAV_SERVERS), T(S_SRV_SUBTITLE));
     // Toolbar buttons
     char addPrx[64], delPrx[64], testPrx[64];
     snprintf(addPrx, sizeof(addPrx), "+ %s", T(S_BTN_ADD));
@@ -2506,10 +2580,19 @@ static void RenderProxiesTab()
 
 static void RenderSettingsTab()
 {
-    ImGui::Spacing();
-    ImGui::TextColored(PecTheme::PrimaryAccent, "%s", T(S_SET_TITLE));
-    ImGui::Separator();
-    ImGui::Spacing();
+    PageHeader(T(S_SET_TITLE), T(S_SET_SUBTITLE));
+
+    // GUI-REDESIGN-2: settings grouped into behavior / logging / server sync.
+    auto Section = [&](const char* title) {
+        ImGui::PushStyleColor(ImGuiCol_Text, PecTheme::PrimaryAccent);
+        ImGui::SetWindowFontScale(0.85f);
+        ImGui::TextUnformatted(title);
+        ImGui::SetWindowFontScale(1.0f);
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+    };
+
+    Section(T(S_SET_BEHAVIOR));
 
     // Autostart with Windows
     bool autostart = GetAutostartWithWindows();
@@ -2523,6 +2606,9 @@ static void RenderSettingsTab()
         g_profile.closeToTray = g_closeToTray ? 1 : 0;
         SaveProfile();
     }
+
+    ImGui::Spacing();
+    Section(T(S_SET_LOGGING));
 
     // Traffic Logging
     if (ImGui::Checkbox(T(S_SET_TRAFFIC_LOG), &g_connLogging)) {
@@ -2541,11 +2627,10 @@ static void RenderSettingsTab()
     }
 
     ImGui::Spacing();
-    ImGui::Separator();
     ImGui::Spacing();
+    Section(T(S_SET_SERVERSYNC));
 
     // Server Sync Configuration
-    ImGui::TextColored(PecTheme::TextPrimary, "%s", T(S_STATUS_SYNC_OK));
     char srvUrlBuf[512] = "";
     char fltTokBuf[256] = "";
     WideCharToMultiByte(CP_UTF8, 0, g_profile.pecSync.serverUrl, -1, srvUrlBuf, sizeof(srvUrlBuf), nullptr, nullptr);
@@ -2601,8 +2686,8 @@ static void BeginStatusCard(const char* id, ImVec2 size)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImU32 bg = ImGui::ColorConvertFloat4ToU32(PecTheme::CardBg);
     ImU32 border = ImGui::ColorConvertFloat4ToU32(PecTheme::BorderLight);
-    dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), bg, 8.0f);
-    dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, 8.0f, 0, 1.0f);
+    dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), bg, kDsgRadius);
+    dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), border, kDsgRadius, 0, 1.0f);
 
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14, 12));
@@ -2663,138 +2748,166 @@ static void RenderOverviewTab()
         snprintf(activeProxyName, sizeof(activeProxyName), "%s", tmp.c_str());
     }
 
-    // ---- Layout grid -------------------------------------------------------
+    PageHeader(T(S_NAV_OVERVIEW), T(S_OV_SUBTITLE));
+
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     float availW = ImGui::GetContentRegionAvail().x;
-    float cardW = (availW - spacing) * 0.5f;
-    if (cardW < 260.0f) { cardW = availW; }   // single column on narrow windows
-    const float cardH = 118.0f;
-    bool twoCols = (cardW < availW);
 
-    // ---- Card 1: interception engine ----------------------------------------
-    BeginStatusCard("ovEngineCard", ImVec2(cardW, cardH));
-    CardTitle(T(S_OV_ENGINE));
-    if (g_proxyEnabled) {
-        RenderPill(T(S_STATUS_ACTIVE), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
-    } else {
-        RenderPill(T(S_STATUS_PAUSED), ImVec4(0.35f, 0.24f, 0.05f, 1.0f), PecTheme::WarningAlert);
-    }
-    ImGui::Spacing();
-    CardKV(T(S_OV_ACTIVE_PROXY), activeProxyName);
-    ImGui::TextColored(PecTheme::TextMuted, "%s", T(S_OV_ACCOUNT));
-    ImGui::SameLine(130.0f);
-    char acct[288];
-    snprintf(acct, sizeof(acct), "%s@%s", WToUtf8(winUser).c_str(), WToUtf8(winHost).c_str());
-    ImGui::TextColored(PecTheme::TextPrimary, "%s", acct);
-    EndStatusCard();
-
-    if (twoCols) ImGui::SameLine(0, spacing);
-
-    // ---- Card 2: server sync -------------------------------------------------
-    BeginStatusCard("ovSyncCard", ImVec2(cardW, cardH));
-    CardTitle(T(S_OV_SYNC));
-    if (g_isSyncing) {
-        RenderPill(T(S_STATUS_SYNCING), ImVec4(0.08f, 0.20f, 0.35f, 1.0f), PecTheme::HoverAccent);
-    } else if (g_syncEverSucceeded && g_lastSyncError == 0) {
-        RenderPill(T(S_STATUS_SYNC_OK), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
-    } else if (g_lastSyncError != 0) {
-        RenderPill(T(S_STATUS_SYNC_ERR), ImVec4(0.35f, 0.10f, 0.10f, 1.0f), PecTheme::DangerRed);
-    } else {
-        RenderPill(T(S_STATUS_SYNC_WAIT), PecTheme::FrameBg, PecTheme::TextMuted);
-    }
-    ImGui::Spacing();
-    CardKV(T(S_OV_LAST_SYNC), g_lastSyncTime.wYear > 0 ? syncTimeStr : T(S_OV_NEVER));
+    // ---- Command panel: primary routing control + engine summary ------------
     {
-        char srvBuf[256] = "—";
-        if (g_profile.pecSync.serverUrl[0])
-            snprintf(srvBuf, sizeof(srvBuf), "%s", WToUtf8(g_profile.pecSync.serverUrl).c_str());
-        ImGui::TextColored(PecTheme::TextMuted, "URL");
-        ImGui::SameLine(130.0f);
-        ImGui::TextColored(PecTheme::TextSecondary, "%s", srvBuf);
-    }
-    EndStatusCard();
+        const float cmdH = 96.0f;
+        BeginStatusCard("ovCommandCard", ImVec2(availW, cmdH));
+        CardTitle(T(S_OV_COMMAND));
 
-    if (twoCols) ImGui::SameLine(0, spacing);
-
-    // ---- Card 3: Xray core ---------------------------------------------------
-    BeginStatusCard("ovXrayCard", ImVec2(cardW, cardH));
-    CardTitle(T(S_OV_XRAY));
-    {
-        if (xr.running) {
-            RenderPill(T(S_XRAY_RUNNING), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
-        } else if (xr.enabled) {
-            RenderPill(T(S_XRAY_STOPPED),
-                ImVec4(0.35f, 0.24f, 0.05f, 1.0f), PecTheme::WarningAlert);
+        // Big routing toggle (same action as the header button)
+        char statBtnText[96];
+        const float toggleW = 210.0f;
+        if (g_proxyEnabled) {
+            snprintf(statBtnText, sizeof(statBtnText), "● %s##ovtoggle", T(S_STATUS_ACTIVE));
+            ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::SuccessDirect);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1f, 0.8f, 0.55f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.05f, 0.65f, 0.45f, 1.0f));
         } else {
-            RenderPill(T(S_XRAY_OFF), PecTheme::FrameBg, PecTheme::TextMuted);
+            snprintf(statBtnText, sizeof(statBtnText), "⏸ %s##ovtoggle", T(S_STATUS_PAUSED));
+            ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::WarningAlert);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.7f, 0.1f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.85f, 0.55f, 0.02f, 1.0f));
+        }
+        if (ImGui::Button(statBtnText, ImVec2(toggleW, 40.0f))) {
+            SetProxyEnabled(!g_proxyEnabled);
+            TrayUpdateTip(TW(g_proxyEnabled ? S_STATUS_ACTIVE : S_STATUS_PAUSED));
+        }
+        ImGui::PopStyleColor(3);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", T(g_proxyEnabled ? S_TOOLTIP_TRAFFIC_ACTIVE : S_TOOLTIP_TRAFFIC_PAUSED));
+        }
+
+        // Engine + Xray summary next to the toggle
+        ImGui::SameLine(0, 22.0f);
+        ImGui::BeginGroup();
+        if (g_proxyEnabled)
+            ImGui::TextColored(PecTheme::SuccessDirect, "● %s", T(S_HERO_ROUTING));
+        else
+            ImGui::TextColored(PecTheme::WarningAlert, "⏸ %s", T(S_HERO_PAUSED_SUB));
+        char acct[288];
+        snprintf(acct, sizeof(acct), "%s@%s · %s", WToUtf8(winUser).c_str(),
+            WToUtf8(winHost).c_str(), activeProxyName);
+        ImGui::TextColored(PecTheme::TextMuted, "%s", acct);
+        ImGui::EndGroup();
+
+        // Xray state chip group (right of the toggle block)
+        float xrayX = toggleW + 22.0f + 260.0f;
+        if (availW - xrayX > 260.0f) {
+            ImGui::SameLine(xrayX);
+            ImGui::BeginGroup();
+            if (xr.running) {
+                char chip[96];
+                snprintf(chip, sizeof(chip), "⚡ Xray %s · %d srv",
+                    WToUtf8(xr.version).c_str(), xr.serverCount);
+                RenderPill(chip, ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
+            } else if (xr.enabled) {
+                RenderPill("⏸ Xray", ImVec4(0.35f, 0.24f, 0.05f, 1.0f), PecTheme::WarningAlert);
+            } else {
+                RenderPill("🚫 Xray", PecTheme::FrameBg, PecTheme::TextMuted);
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (xr.running)
+                    ImGui::SetTooltip("Xray %ls · 127.0.0.1:%d", xr.version, xr.socksPort);
+                else if (xr.enabled)
+                    ImGui::SetTooltip("%s", T(S_XRAY_STOPPED));
+                else if (xr.reason[0])
+                    ImGui::SetTooltip("%s", XrayReasonText(xr.reason));
+            }
+            if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(0)) g_activeTab = 1;
+            const char* noteTxt = xr.note[0] ? XrayNoteText(xr.note) : nullptr;
+            if (noteTxt) ImGui::TextColored(PecTheme::DangerRed, "⚠ %s", noteTxt);
+            ImGui::EndGroup();
+        }
+        EndStatusCard();
+        ImGui::Spacing();
+    }
+
+    // ---- Stat tile row -------------------------------------------------------
+    {
+        float tileW = (availW - spacing * 3.0f) * 0.25f;
+        bool fourCols = (tileW >= 150.0f);
+        if (!fourCols) tileW = (availW - spacing) * 0.5f;
+
+        // Tile 1: sync
+        char syncVal[64];
+        if (g_isSyncing) snprintf(syncVal, sizeof(syncVal), "%s", T(S_STATUS_SYNCING));
+        else if (g_lastSyncError != 0) snprintf(syncVal, sizeof(syncVal), "HTTP %ld", g_lastSyncError);
+        else if (g_syncEverSucceeded) snprintf(syncVal, sizeof(syncVal), "%s", syncTimeStr[0] ? syncTimeStr : "OK");
+        else snprintf(syncVal, sizeof(syncVal), "%s", T(S_STATUS_SYNC_WAIT));
+        ImVec4 syncCol = g_isSyncing ? PecTheme::HoverAccent
+                        : (g_lastSyncError != 0 ? PecTheme::DangerRed
+                        : (g_syncEverSucceeded ? PecTheme::SuccessDirect : PecTheme::TextMuted));
+        MiniTile(T(S_OV_SYNC), syncVal, syncCol, fourCols ? tileW : availW);
+        if (fourCols) ImGui::SameLine(0, spacing);
+
+        // Tile 2: subscription servers
+        char srvVal[64];
+        if (xr.enabled && xr.serverCount > 0) snprintf(srvVal, sizeof(srvVal), "%d", xr.serverCount);
+        else if (xr.reason[0]) snprintf(srvVal, sizeof(srvVal), "%s", XrayReasonText(xr.reason));
+        else snprintf(srvVal, sizeof(srvVal), "%s", T(S_OV_IDLE));
+        MiniTile(T(S_OV_SUB), srvVal,
+            (xr.enabled && xr.serverCount > 0) ? PecTheme::SuccessDirect : PecTheme::TextMuted,
+            fourCols ? tileW : tileW);
+        if (fourCols) ImGui::SameLine(0, spacing);
+        else { ImGui::Spacing(); tileW = (availW - spacing) * 0.5f; }
+
+        // Tile 3: browser extension
+        char extVal[96];
+        if (g_pairedExt.paired)
+            snprintf(extVal, sizeof(extVal), "%s", WToUtf8(g_pairedExt.browser[0] ? g_pairedExt.browser : L"chromium").c_str());
+        else
+            snprintf(extVal, sizeof(extVal), "%s", T(S_STATUS_WAIT_EXT));
+        MiniTile(T(S_OV_EXT), extVal,
+            g_pairedExt.paired ? PecTheme::SuccessDirect : PecTheme::TextMuted,
+            fourCols ? tileW : tileW);
+        if (fourCols) ImGui::SameLine(0, spacing);
+        else { ImGui::Spacing(); }
+
+        // Tile 4: Xray core
+        char coreVal[64];
+        if (xr.running) snprintf(coreVal, sizeof(coreVal), "⚡ 127.0.0.1:%d", xr.socksPort);
+        else if (xr.enabled) snprintf(coreVal, sizeof(coreVal), "%s", T(S_XRAY_STOPPED));
+        else snprintf(coreVal, sizeof(coreVal), "%s", T(S_XRAY_OFF));
+        MiniTile(T(S_OV_XRAY), coreVal,
+            xr.running ? PecTheme::SuccessDirect : (xr.enabled ? PecTheme::WarningAlert : PecTheme::TextMuted),
+            fourCols ? tileW : (availW - spacing) * 0.5f);
+        if (ImGui::IsItemHovered() && (xr.enabled || xr.running)) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (ImGui::IsMouseClicked(0)) g_activeTab = 1;
         }
         ImGui::Spacing();
-        const char* noteTxt = xr.note[0] ? XrayNoteText(xr.note) : nullptr;
-        if (xr.enabled || xr.running) {
-            char verBuf[48] = "—";
-            if (xr.version[0]) snprintf(verBuf, sizeof(verBuf), "%s", WToUtf8(xr.version).c_str());
-            CardKV(T(S_XRAY_VERSION), verBuf);
-            char portBuf[32];
-            snprintf(portBuf, sizeof(portBuf), "127.0.0.1:%d", xr.socksPort);
-            CardKV(T(S_XRAY_PORT), xr.socksPort > 0 ? portBuf : "—");
-        }
-        if (noteTxt) {
-            ImGui::TextColored(PecTheme::DangerRed, "%s", noteTxt);
-        } else if (xr.running) {
-            char pidBuf[48];
-            snprintf(pidBuf, sizeof(pidBuf), "PID %lu", xr.procId);
-            ImGui::TextColored(PecTheme::TextMuted, "%s", pidBuf);
-        }
+        ImGui::Spacing();
     }
-    EndStatusCard();
 
-    if (twoCols) { ImGui::SameLine(0, spacing); } else { ImGui::Spacing(); }
-
-    // ---- Card 4: personal subscription ---------------------------------------
-    BeginStatusCard("ovSubCard", ImVec2(cardW, cardH));
-    CardTitle(T(S_OV_SUB));
+    // ---- Recent activity: last engine log lines ------------------------------
     {
-        if (xr.enabled && xr.serverCount > 0) {
-            char cnt[32];
-            snprintf(cnt, sizeof(cnt), "%d", xr.serverCount);
-            RenderPill(T(S_STATUS_SYNC_OK), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), PecTheme::SuccessDirect);
-            ImGui::Spacing();
-            CardKV(T(S_XRAY_SERVERS), cnt);
-            char userBuf[160] = "—";
-            if (xr.proxyUser[0]) snprintf(userBuf, sizeof(userBuf), "%s", WToUtf8(xr.proxyUser).c_str());
-            CardKV(T(S_XRAY_USER), userBuf);
-        } else if (xr.reason[0]) {
-            RenderPill(XrayReasonText(xr.reason), ImVec4(0.35f, 0.10f, 0.10f, 1.0f), PecTheme::DangerRed);
-            ImGui::Spacing();
-            ImGui::TextColored(PecTheme::TextMuted, "%s", T(S_XRAY_RNF_GENERIC));
-        } else {
-            RenderPill(T(S_XRAY_OFF), PecTheme::FrameBg, PecTheme::TextMuted);
-            ImGui::Spacing();
+        BeginStatusCard("ovRecentCard", ImVec2(availW, 170.0f));
+        CardTitle(T(S_OV_RECENT));
+        EnterCriticalSection(&g_logCs);
+        const int total = (int)g_logEntries.size();
+        const int shown = (total < 6) ? total : 6;
+        if (shown == 0) {
             ImGui::TextColored(PecTheme::TextMuted, "%s", T(S_OV_IDLE));
         }
+        for (int k = 0; k < shown; ++k) {
+            const LogEntry& e = g_logEntries[total - 1 - k];
+            ImVec4 col = (e.level == 1) ? PecTheme::WarningAlert
+                       : (e.level >= 2 ? PecTheme::DangerRed : PecTheme::TextSecondary);
+            ImGui::TextColored(PecTheme::TextDisabled, "%s", e.time);
+            ImGui::SameLine(78.0f);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + availW - 120.0f);
+            ImGui::TextColored(col, "%s", e.message.c_str());
+            ImGui::PopTextWrapPos();
+        }
+        LeaveCriticalSection(&g_logCs);
+        EndStatusCard();
     }
-    EndStatusCard();
-
-    // Card 5 wraps to the next row (no SameLine) to avoid a third half-width card
-    ImGui::Spacing();
-
-    // ---- Card 5: browser extension pairing ------------------------------------
-    BeginStatusCard("ovExtCard", ImVec2(cardW, cardH));
-    CardTitle(T(S_OV_EXT));
-    if (g_pairedExt.paired) {
-        RenderPill(T(S_STATUS_PAIRED), ImVec4(0.08f, 0.28f, 0.18f, 1.0f), ImVec4(0.3f, 0.9f, 0.5f, 1.0f));
-        ImGui::Spacing();
-        char extBuf[256];
-        snprintf(extBuf, sizeof(extBuf), "%s (%s)",
-            WToUtf8(g_pairedExt.browser[0] ? g_pairedExt.browser : L"chromium").c_str(),
-            WToUtf8(g_pairedExt.version[0] ? g_pairedExt.version : L"1.0.0").c_str());
-        CardKV("ID", extBuf);
-    } else {
-        RenderPill(T(S_STATUS_WAIT_EXT), PecTheme::FrameBg, PecTheme::TextMuted);
-        ImGui::Spacing();
-        ImGui::TextColored(PecTheme::TextMuted, "%s", T(S_TOOLTIP_EXT_WAIT));
-    }
-    EndStatusCard();
 
     ImGui::Spacing();
     char syncLine[192];
@@ -2807,22 +2920,30 @@ static void RenderOverviewTab()
 // -----------------------------------------------------------------------------
 static void RenderHero()
 {
+    // GUI-REDESIGN-2: hero is a rounded gradient card with glow border.
     const float heroH = 74.0f;
     ImVec2 pos = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
-    // Accent -> canvas horizontal gradient with rounded bottom corners
+    // Accent -> canvas horizontal gradient, fully rounded panel. ImGui's
+    // multi-color rect has no rounding, so we overdraw the four corners with
+    // the canvas background and re-stroke the rounded outline on top.
     ImU32 cL = ImGui::GetColorU32(PecTheme::HeroLeft);
     ImU32 cR = ImGui::GetColorU32(PecTheme::HeroRight);
     dl->AddRectFilledMultiColor(pos, ImVec2(pos.x + w, pos.y + heroH), cL, cR, cR, cL);
-    // Fade the rounded corners back into the canvas
-    float r = 10.0f;
+    const float r = kDsgRadius;
     ImU32 canvas = ImGui::GetColorU32(PecTheme::CanvasBg);
-    dl->AddRectFilled(ImVec2(pos.x, pos.y + heroH - r), ImVec2(pos.x + r, pos.y + heroH), canvas, r, ImDrawFlags_RoundCornersBottomLeft);
-    dl->AddRectFilled(ImVec2(pos.x + w - r, pos.y + heroH - r), ImVec2(pos.x + w, pos.y + heroH), canvas, r, ImDrawFlags_RoundCornersBottomRight);
-    // Accent hairline on top
-    dl->AddLine(ImVec2(pos.x, pos.y + 0.5f), ImVec2(pos.x + w, pos.y + 0.5f), ImGui::GetColorU32(PecTheme::AccentGlow), 1.5f);
+    dl->PathClear();
+    dl->PathArcToFast(ImVec2(pos.x + r, pos.y + r), r, 8, 12); dl->PathFillConvex(canvas);
+    dl->PathClear();
+    dl->PathArcToFast(ImVec2(pos.x + w - r, pos.y + r), r, 12, 16); dl->PathFillConvex(canvas);
+    dl->PathClear();
+    dl->PathArcToFast(ImVec2(pos.x + w - r, pos.y + heroH - r), r, 0, 4); dl->PathFillConvex(canvas);
+    dl->PathClear();
+    dl->PathArcToFast(ImVec2(pos.x + r, pos.y + heroH - r), r, 4, 8); dl->PathFillConvex(canvas);
+    dl->AddRect(pos, ImVec2(pos.x + w, pos.y + heroH),
+        ImGui::GetColorU32(PecTheme::AccentGlow), r, 0, 1.0f);
 
     PecXraySnapshot xr;
     PecXrayGetSnapshot(&xr);
@@ -2889,12 +3010,14 @@ static void RenderHero()
 }
 
 // -----------------------------------------------------------------------------
-// GUI-REDESIGN-1: dedicated Xray page
+// GUI-REDESIGN-1/2: dedicated Xray page
 // -----------------------------------------------------------------------------
 static void RenderXrayPage()
 {
     PecXraySnapshot xr;
     PecXrayGetSnapshot(&xr);
+
+    PageHeader(T(S_NAV_XRAY), T(S_XRAY_SUBTITLE));
 
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     float availW = ImGui::GetContentRegionAvail().x;
@@ -2964,19 +3087,35 @@ static void RenderXrayPage()
 
     ImGui::Spacing();
 
-    // ---- Tunnel parameters card -------------------------------------------------
-    BeginStatusCard("xrDetailCard", ImVec2(availW, 128.0f));
-    CardTitle(T(S_XRAY_DETAIL_CARD));
-    char verBuf[48] = "—";
-    if (xr.version[0]) snprintf(verBuf, sizeof(verBuf), "%s", WToUtf8(xr.version).c_str());
-    CardKV(T(S_XRAY_VERSION), (xr.enabled || xr.running) ? verBuf : "—");
-    char listenBuf[48];
-    snprintf(listenBuf, sizeof(listenBuf), "127.0.0.1:%d", xr.listenPort);
-    CardKV(T(S_XRAY_LISTEN), (xr.enabled || xr.running) ? listenBuf : "—");
-    char socksBuf[48];
-    snprintf(socksBuf, sizeof(socksBuf), "127.0.0.1:%d", xr.socksPort);
-    CardKV(T(S_XRAY_PORT), (xr.enabled || xr.running) ? socksBuf : "—");
-    EndStatusCard();
+    // ---- Tunnel endpoints as stat tiles ---------------------------------------
+    {
+        float tileW = (availW - spacing * 3.0f) * 0.25f;
+        if (tileW < 130.0f) tileW = (availW - spacing) * 0.5f;
+        bool fourCols = (tileW >= 130.0f);
+        char verBuf[48] = "—";
+        if (xr.version[0]) snprintf(verBuf, sizeof(verBuf), "%s", WToUtf8(xr.version).c_str());
+        char listenBuf[48];
+        snprintf(listenBuf, sizeof(listenBuf), "127.0.0.1:%d", xr.listenPort);
+        char socksBuf[48];
+        snprintf(socksBuf, sizeof(socksBuf), "127.0.0.1:%d", xr.socksPort);
+        char pidBuf[48] = "—";
+        if (xr.running) snprintf(pidBuf, sizeof(pidBuf), "%lu", xr.procId);
+        ImVec4 live = (xr.enabled || xr.running) ? PecTheme::TextPrimary : PecTheme::TextDisabled;
+
+        MiniTile(T(S_XRAY_VERSION), (xr.enabled || xr.running) ? verBuf : "—", live, fourCols ? tileW : availW);
+        if (fourCols) ImGui::SameLine(0, spacing);
+        MiniTile(T(S_XRAY_LISTEN), (xr.enabled || xr.running) ? listenBuf : "—", live, tileW);
+        if (fourCols) ImGui::SameLine(0, spacing);
+        MiniTile(T(S_XRAY_PORT), (xr.enabled || xr.running) ? socksBuf : "—", live, tileW);
+        if (fourCols) ImGui::SameLine(0, spacing);
+        MiniTile(T(S_XRAY_PID), pidBuf, xr.running ? PecTheme::SuccessDirect : PecTheme::TextDisabled,
+            fourCols ? tileW : (availW - spacing) * 0.5f);
+        ImGui::Spacing();
+        ImGui::Spacing();
+    }
+
+    // ---- Subscription servers table (visible right on the Xray page) ----------
+    RenderSubscriptionServersSection();
 }
 
 // -----------------------------------------------------------------------------
@@ -3021,30 +3160,56 @@ static void RenderSidebar()
     ImGui::BeginChild("pecSidebar", ImVec2(railW, 0), ImGuiChildFlags_None,
         ImGuiWindowFlags_NoScrollbar);
 
-    ImGui::SetWindowFontScale(0.75f);
-    ImGui::TextColored(PecTheme::TextDisabled, "  %s", T(S_NAV_SECTION));
-    ImGui::SetWindowFontScale(1.0f);
-    ImGui::Spacing();
-    ImGui::Spacing();
-
+    // GUI-REDESIGN-2: grouped navigation (monitoring / infrastructure / system)
     struct NavDef { int idx; const char* icon; int strId; };
-    const NavDef navs[] = {
+    struct NavGroup { int headerId; const NavDef* items; int count; };
+    const NavDef monitor[] = {
         { 0, "●",  S_NAV_OVERVIEW },
+        { 4, "🔀", S_NAV_CONN },
+        { 5, "📄", S_NAV_LOGS },
+    };
+    const NavDef infra[] = {
         { 1, "⚡", S_NAV_XRAY },
         { 2, "🖥", S_NAV_SERVERS },
         { 3, "📋", S_NAV_RULES },
-        { 4, "🔀", S_NAV_CONN },
-        { 5, "📄", S_NAV_LOGS },
+    };
+    const NavDef system[] = {
         { 6, "⚙", S_NAV_SETTINGS },
     };
-    for (const NavDef& n : navs) {
-        if (RenderNavItem(n.idx, n.icon, T(n.strId))) g_activeTab = n.idx;
+    const NavGroup groups[] = {
+        { S_NAV_GROUP_MONITOR, monitor, 3 },
+        { S_NAV_GROUP_INFRA,   infra,   3 },
+        { S_NAV_GROUP_SYSTEM,  system,  1 },
+    };
+
+    for (int gi = 0; gi < 3; ++gi) {
+        const NavGroup& g = groups[gi];
+        if (gi > 0) {
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImVec2 sepP = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddLine(
+                ImVec2(sepP.x + 4, sepP.y + 4),
+                ImVec2(sepP.x + ImGui::GetContentRegionAvail().x - 4, sepP.y + 4),
+                ImGui::GetColorU32(PecTheme::BorderLight), 1.0f);
+            ImGui::Dummy(ImVec2(0, 10));
+        }
+        ImGui::SetWindowFontScale(0.70f);
         ImGui::Dummy(ImVec2(0, 2));
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 6);
+        ImGui::TextColored(PecTheme::TextDisabled, "%s", T(g.headerId));
+        ImGui::SetWindowFontScale(1.0f);
+        ImGui::Dummy(ImVec2(0, 4));
+        for (int k = 0; k < g.count; ++k) {
+            const NavDef& n = g.items[k];
+            if (RenderNavItem(n.idx, n.icon, T(n.strId))) g_activeTab = n.idx;
+            ImGui::Dummy(ImVec2(0, 2));
+        }
     }
 
     // Footer: sync state dot at the bottom of the rail
     float footerY = ImGui::GetWindowHeight() - 30.0f;
-    if (footerY > 120.0f) {
+    if (footerY > 200.0f) {
         ImGui::Dummy(ImVec2(0, footerY - ImGui::GetCursorPosY()));
         ImVec4 dot = g_isSyncing ? PecTheme::HoverAccent
                      : (g_lastSyncError != 0 ? PecTheme::DangerRed
