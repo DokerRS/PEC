@@ -1482,13 +1482,13 @@ static void RenderHeader()
         }
     }
 
-    // Right group: [RU] [EN] [Sync Button] [Status Toggle Button]
-    // GUI-REDESIGN-2: right-aligned inside the header panel with 14px inset.
-    float btnWidth = 170.0f;
+    // Right group: [RU] [EN] [Sync Button]
+        // MOCKUP-UI-1: the 170px status toggle was removed — it duplicated the giant
+        // power button on the mockup home page. Right-aligned with 14px inset.
     float syncBtnWidth = 28.0f;
     float flagBtnWidth = 28.0f;
     float gap = 8.0f;
-    float totalRightWidth = (flagBtnWidth * 2.0f + 4.0f) + gap + syncBtnWidth + gap + btnWidth;
+        float totalRightWidth = (flagBtnWidth * 2.0f + 4.0f) + gap + syncBtnWidth;
     float rightScreenX = origin.x + w - 14.0f - totalRightWidth;
     float rightOffset = rightScreenX - ImGui::GetWindowPos().x;
     if (rightOffset > ImGui::GetCursorPosX()) {
@@ -1522,37 +1522,6 @@ static void RenderHeader()
 
     if (RenderSyncButton("##forcesyncheader", T(S_TOOLTIP_SYNC_BTN))) {
         PecSyncTriggerNow();
-    }
-
-    ImGui::SameLine(0, gap);
-
-    char statBtnText[64];
-    if (g_proxyEnabled) {
-        snprintf(statBtnText, sizeof(statBtnText), "● %s##statbtn", T(S_STATUS_ACTIVE));
-        ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::SuccessDirect);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1f, 0.8f, 0.55f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.05f, 0.65f, 0.45f, 1.0f));
-        if (ImGui::Button(statBtnText, ImVec2(btnWidth, 0))) {
-            SetProxyEnabled(false);
-            TrayUpdateTip(TW(S_STATUS_PAUSED));
-        }
-        ImGui::PopStyleColor(3);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T(S_TOOLTIP_TRAFFIC_ACTIVE));
-        }
-    } else {
-        snprintf(statBtnText, sizeof(statBtnText), "⏸ %s##statbtn", T(S_STATUS_PAUSED));
-        ImGui::PushStyleColor(ImGuiCol_Button, PecTheme::WarningAlert);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.7f, 0.1f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.85f, 0.55f, 0.02f, 1.0f));
-        if (ImGui::Button(statBtnText, ImVec2(btnWidth, 0))) {
-            SetProxyEnabled(true);
-            TrayUpdateTip(TW(S_STATUS_ACTIVE));
-        }
-        ImGui::PopStyleColor(3);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T(S_TOOLTIP_TRAFFIC_PAUSED));
-        }
     }
 
     ImGui::PopStyleVar();
@@ -2765,67 +2734,113 @@ static int HomeDetectFlag(const wchar_t* name)
     return FLAG_NONE;
 }
 
-// Circular flag badge (26px) drawn from horizontal band rects.
+// MOCKUP-UI-1: ImGui 1.91.5 PushClipRect has no rounding support (3rd arg is
+// the intersect flag), so square clipping produced square flags. The bands are
+// now built as convex polygons = disc ∩ strip, which clips them to a circle.
+static void HomeFillBandH(ImDrawList* dl, ImVec2 center, float r, float y0, float y1, ImU32 col)
+{
+    if (y0 < center.y - r) y0 = center.y - r;
+    if (y1 > center.y + r) y1 = center.y + r;
+    if (y1 <= y0) return;
+    const float a0 = asin((y0 - center.y) / r);
+    const float a1 = asin((y1 - center.y) / r);
+    dl->PathArcTo(center, r, a0, a1, 20);
+    dl->PathArcTo(center, r, (float)IM_PI - a1, (float)IM_PI - a0, 20);
+    dl->PathFillConvex(col);
+}
+
+static void HomeFillBandV(ImDrawList* dl, ImVec2 center, float r, float x0, float x1, ImU32 col)
+{
+    if (x0 < center.x - r) x0 = center.x - r;
+    if (x1 > center.x + r) x1 = center.x + r;
+    if (x1 <= x0) return;
+    const float a0 = acos((x0 - center.x) / r); // >= a1
+    const float a1 = acos((x1 - center.x) / r);
+    dl->PathArcTo(center, r, -a0, -a1, 20);
+    dl->PathArcTo(center, r, a1, a0, 20);
+    dl->PathFillConvex(col);
+}
+
+// disc ∩ { x <= xMax, y <= yMax } — used for the US canton.
+static void HomeFillDiskCorner(ImDrawList* dl, ImVec2 center, float r, float xMax, float yMax, ImU32 col)
+{
+    float kx = (xMax - center.x) / r;
+    float ky = (yMax - center.y) / r;
+    if (kx < -1.0f) kx = -1.0f; else if (kx > 1.0f) kx = 1.0f;
+    if (ky < -1.0f) ky = -1.0f; else if (ky > 1.0f) ky = 1.0f;
+    float lo = acos(kx);
+    float t = (float)(IM_PI - asin(ky));
+    if (t > lo) lo = t;
+    float hi = (float)(2.0 * IM_PI - acos(kx));
+    t = (float)(2.0 * IM_PI + asin(ky));
+    if (t < hi) hi = t;
+    if (hi <= lo) return;
+    dl->PathArcTo(center, r, lo, hi, 24);
+    dl->PathLineTo(ImVec2(xMax, yMax));
+    dl->PathFillConvex(col);
+}
+
+// Circular flag badge (26px) drawn from horizontal/vertical band polygons.
 static void HomeDrawFlag(ImDrawList* dl, ImVec2 center, int kind)
 {
     const float r = 13.0f;
-    ImVec2 cmin(center.x - r, center.y - r);
-    ImVec2 cmax(center.x + r, center.y + r);
     dl->AddCircleFilled(center, r, IM_COL32(255, 255, 255, 22), r);
     if (kind == FLAG_NONE) {
         dl->AddCircle(center, r, IM_COL32(255, 255, 255, 40), 0, 1.0f);
         dl->AddCircleFilled(center, 4.0f, IM_COL32(255, 255, 255, 45), 0);
         return;
     }
-    dl->PushClipRect(cmin, cmax, true);
-    const float fx = center.x - r, fy = center.y - r, fw = r * 2.0f, fh = r * 2.0f;
-    const float h3 = fh / 3.0f;
+    const float h3 = (2.0f * r) / 3.0f;
+    const float top = center.y - r;
+    const float left = center.x - r;
     switch (kind) {
     case FLAG_SE: // blue with yellow cross
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw, fy + fh), IM_COL32(18, 88, 163, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + fh * 0.40f), ImVec2(fx + fw, fy + fh * 0.60f), IM_COL32(250, 208, 55, 255));
-        dl->AddRectFilled(ImVec2(fx + fw * 0.28f, fy), ImVec2(fx + fw * 0.44f, fy + fh), IM_COL32(250, 208, 55, 255));
+        dl->AddCircleFilled(center, r, IM_COL32(18, 88, 163, 255), 0);
+        HomeFillBandH(dl, center, r, center.y - r * 0.2f, center.y + r * 0.2f, IM_COL32(250, 208, 55, 255));
+        HomeFillBandV(dl, center, r, center.x - r * 0.44f, center.x - r * 0.12f, IM_COL32(250, 208, 55, 255));
         break;
     case FLAG_DE:
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw, fy + h3), IM_COL32(26, 26, 26, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + h3), ImVec2(fx + fw, fy + h3 * 2), IM_COL32(218, 41, 34, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + h3 * 2), ImVec2(fx + fw, fy + fh), IM_COL32(255, 221, 0, 255));
+        HomeFillBandH(dl, center, r, top, top + h3, IM_COL32(26, 26, 26, 255));
+        HomeFillBandH(dl, center, r, top + h3, top + h3 * 2, IM_COL32(218, 41, 34, 255));
+        HomeFillBandH(dl, center, r, top + h3 * 2, top + 2.0f * r, IM_COL32(255, 221, 0, 255));
         break;
     case FLAG_FI: // white with blue cross
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw, fy + fh), IM_COL32(248, 250, 252, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + fh * 0.40f), ImVec2(fx + fw, fy + fh * 0.60f), IM_COL32(0, 54, 131, 255));
-        dl->AddRectFilled(ImVec2(fx + fw * 0.28f, fy), ImVec2(fx + fw * 0.44f, fy + fh), IM_COL32(0, 54, 131, 255));
+        dl->AddCircleFilled(center, r, IM_COL32(248, 250, 152, 255), 0);
+        HomeFillBandH(dl, center, r, center.y - r * 0.2f, center.y + r * 0.2f, IM_COL32(0, 54, 131, 255));
+        HomeFillBandV(dl, center, r, center.x - r * 0.44f, center.x - r * 0.12f, IM_COL32(0, 54, 131, 255));
         break;
     case FLAG_NL:
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw, fy + h3), IM_COL32(171, 31, 53, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + h3), ImVec2(fx + fw, fy + h3 * 2), IM_COL32(245, 245, 245, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + h3 * 2), ImVec2(fx + fw, fy + fh), IM_COL32(29, 63, 123, 255));
+        HomeFillBandH(dl, center, r, top, top + h3, IM_COL32(171, 31, 53, 255));
+        HomeFillBandH(dl, center, r, top + h3, top + h3 * 2, IM_COL32(245, 245, 245, 255));
+        HomeFillBandH(dl, center, r, top + h3 * 2, top + 2.0f * r, IM_COL32(29, 63, 123, 255));
         break;
     case FLAG_FR: { // vertical tricolor
-        const float w3 = fw / 3.0f;
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + w3, fy + fh), IM_COL32(0, 35, 149, 255));
-        dl->AddRectFilled(ImVec2(fx + w3, fy), ImVec2(fx + w3 * 2, fy + fh), IM_COL32(245, 245, 245, 255));
-        dl->AddRectFilled(ImVec2(fx + w3 * 2, fy), ImVec2(fx + fw, fy + fh), IM_COL32(237, 41, 57, 255));
+        const float w3 = (2.0f * r) / 3.0f;
+        HomeFillBandV(dl, center, r, left, left + w3, IM_COL32(0, 35, 149, 255));
+        HomeFillBandV(dl, center, r, left + w3, left + w3 * 2, IM_COL32(245, 245, 245, 255));
+        HomeFillBandV(dl, center, r, left + w3 * 2, left + 2.0f * r, IM_COL32(237, 41, 57, 255));
         break; }
     case FLAG_RU:
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw, fy + h3), IM_COL32(245, 245, 245, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + h3), ImVec2(fx + fw, fy + h3 * 2), IM_COL32(0, 57, 166, 255));
-        dl->AddRectFilled(ImVec2(fx, fy + h3 * 2), ImVec2(fx + fw, fy + fh), IM_COL32(213, 43, 30, 255));
+        HomeFillBandH(dl, center, r, top, top + h3, IM_COL32(245, 245, 245, 255));
+        HomeFillBandH(dl, center, r, top + h3, top + h3 * 2, IM_COL32(0, 57, 166, 255));
+        HomeFillBandH(dl, center, r, top + h3 * 2, top + 2.0f * r, IM_COL32(213, 43, 30, 255));
         break;
-    case FLAG_GB: // blue base + white/red cross
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw, fy + fh), IM_COL32(1, 33, 105, 255));
-        dl->AddRectFilled(ImVec2(fx, center.y - 2.5f), ImVec2(fx + fw, center.y + 2.5f), IM_COL32(255, 255, 255, 255));
-        dl->AddRectFilled(ImVec2(center.x - 2.5f, fy), ImVec2(center.x + 2.5f, fy + fh), IM_COL32(255, 255, 255, 255));
-        dl->AddRectFilled(ImVec2(fx, center.y - 1.2f), ImVec2(fx + fw, center.y + 1.2f), IM_COL32(200, 16, 46, 255));
-        dl->AddRectFilled(ImVec2(center.x - 1.2f, fy), ImVec2(center.x + 1.2f, fy + fh), IM_COL32(200, 16, 46, 255));
-        break;
-    case FLAG_US: // simplified: red/white stripes + blue canton
-        for (int s = 0; s < 7; ++s)
-            dl->AddRectFilled(ImVec2(fx, fy + fh * (s * 2) / 13.0f), ImVec2(fx + fw, fy + fh * (s * 2 + 1) / 13.0f), IM_COL32(190, 30, 45, 255));
-        dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + fw * 0.45f, fy + fh * 0.45f), IM_COL32(30, 55, 120, 255));
-        break;
+    case FLAG_GB: { // blue base + white/red cross
+        dl->AddCircleFilled(center, r, IM_COL32(1, 33, 105, 255), 0);
+        const float w1 = 2.5f, w2 = 1.2f;
+        HomeFillBandH(dl, center, r, center.y - w1, center.y + w1, IM_COL32(255, 255, 255, 255));
+        HomeFillBandV(dl, center, r, center.x - w1, center.x + w1, IM_COL32(255, 255, 255, 255));
+        HomeFillBandH(dl, center, r, center.y - w2, center.y + w2, IM_COL32(200, 16, 46, 255));
+        HomeFillBandV(dl, center, r, center.x - w2, center.x + w2, IM_COL32(200, 16, 46, 255));
+        break; }
+    case FLAG_US: { // simplified: red/white stripes + blue canton
+        dl->AddCircleFilled(center, r, IM_COL32(190, 30, 45, 255), 0);
+        for (int s = 0; s < 6; ++s)
+            HomeFillBandH(dl, center, r, top + (2 * s + 1) * r / 6.5f, top + (2 * s + 2) * r / 6.5f,
+                IM_COL32(245, 245, 245, 255));
+        HomeFillDiskCorner(dl, center, r, center.x - r * 0.1f, center.y - r * 0.1f, IM_COL32(30, 55, 120, 255));
+        break; }
     }
-    dl->PopClipRect();
     dl->AddCircle(center, r, IM_COL32(255, 255, 255, 28), 0, 1.0f);
 }
 
@@ -2941,11 +2956,13 @@ static void RenderOverviewTab()
     ImGui::Dummy(ImVec2(0, fs * 1.25f + fs * 0.55f));
 
     // ---- Giant circular power button ----------------------------------------
-    const float btnD = 190.0f;
+    // MOCKUP-UI-1: 190 -> 160 so the whole page fits typical viewports without
+    // scrolling (scroll used to clip the button and hide the title).
+    const float btnD = 160.0f;
     if (g_homeSel >= xr.serverCount) g_homeSel = 0;
     if (g_homeSel < 0) g_homeSel = 0;
 
-    ImGui::Dummy(ImVec2(0, 6.0f));
+    ImGui::Dummy(ImVec2(0, 4.0f));
     ImVec2 btnTopLeft(ImGui::GetCursorScreenPos().x + (availW - btnD) * 0.5f,
                       ImGui::GetCursorScreenPos().y);
     ImVec2 btnCenter(btnTopLeft.x + btnD * 0.5f, btnTopLeft.y + btnD * 0.5f);
@@ -2989,7 +3006,7 @@ static void RenderOverviewTab()
     else                                     { captionId = S_HOME_STOPPED; captionCol = kFaint; }
     HomeDrawSpacedText(dl, font, fs * 1.15f, ImVec2(centerX, ImGui::GetCursorScreenPos().y + fs * 0.9f),
         T(captionId), captionCol, fs * 0.22f);
-    ImGui::Dummy(ImVec2(0, fs * 1.8f));
+    ImGui::Dummy(ImVec2(0, fs * 1.5f));
 
     // ---- Pill row: uptime / servers / core version ---------------------------
     {
@@ -3027,7 +3044,7 @@ static void RenderOverviewTab()
             px += widths[i] + gap;
             free((void*)pills[i].text);
         }
-        ImGui::Dummy(ImVec2(0, pillH + fs * 0.9f));
+        ImGui::Dummy(ImVec2(0, pillH + fs * 0.7f));
     }
 
     // ---- Subscription card ----------------------------------------------------
@@ -4397,9 +4414,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         ImGui::Begin("PECAppHost", nullptr, hostFlags);
         ImGui::PopStyleVar(3);
 
+        // MOCKUP-UI-1: the blue hero banner is gone — the mockup home page owns
+        // the top of the viewport. RenderHero() stays for reference only.
+        (void)RenderHero;
         RenderHeader();
-        ImGui::Spacing();
-        RenderHero();
         ImGui::Spacing();
         RenderTabs();
 
