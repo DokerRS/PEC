@@ -46,6 +46,7 @@ typedef struct {
     wchar_t name[64];
     wchar_t host[128];
     int     port;
+    wchar_t meta[64];   /* MOCKUP-UI-1: "VLESS / TCP / REALITY" */
 } PecXrayServer;
 
 typedef struct {
@@ -73,6 +74,11 @@ typedef struct {
     int      listedServers;
     PecXrayServer servers[PEC_XRAY_MAX_SERVERS];
     DWORD    lastApplyTick;
+    /* MOCKUP-UI-1: panel usage/expiry from the sync block's "subscription"
+     * object. 0 = absent, ULLONG_MAX sentinel unused (0 means "no data"). */
+    wchar_t  expireAt[32];
+    unsigned __int64 trafficUsedBytes;
+    unsigned __int64 trafficLimitBytes;
 } PecXrayState;
 
 static PecXrayState g_xray = { 0 };
@@ -113,6 +119,11 @@ typedef struct {
     int      listedServers;
     PecXrayServer servers[PEC_XRAY_MAX_SERVERS];
     DWORD    procId;
+    /* MOCKUP-UI-1 */
+    ULONGLONG uptimeMs;
+    wchar_t  expireAt[32];
+    unsigned __int64 trafficUsedBytes;
+    unsigned __int64 trafficLimitBytes;
 } PecXraySnapshot;
 
 /* Thread-safe UI snapshot. Never blocks on the process object. */
@@ -141,6 +152,13 @@ static void PecXrayGetSnapshot(PecXraySnapshot* out)
     for (int i = 0; i < g_xray.listedServers && i < PEC_XRAY_MAX_SERVERS; i++) {
         out->servers[i] = g_xray.servers[i];
     }
+    /* MOCKUP-UI-1: uptime from the last successful spawn, plus the panel
+     * subscription counters for the home page. */
+    if (out->running && g_xray.lastStartTick != 0)
+        out->uptimeMs = (ULONGLONG)(GetTickCount() - g_xray.lastStartTick);
+    lstrcpynW(out->expireAt, g_xray.expireAt, 32);
+    out->trafficUsedBytes = g_xray.trafficUsedBytes;
+    out->trafficLimitBytes = g_xray.trafficLimitBytes;
     PecXrayLockLeave();
 }
 
@@ -567,6 +585,9 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
         g_xray.serverCount = 0;
         g_xray.listedServers = 0;
         g_xray.note[0] = 0;
+        g_xray.expireAt[0] = 0;
+        g_xray.trafficUsedBytes = 0;
+        g_xray.trafficLimitBytes = 0;
         PecXrayLockLeave();
         if (g_xray.hProc) {
             PB_WriteAppLog("PecXray: runtime disabled by server - stopping core");
@@ -606,6 +627,7 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
                 PecXrayU8W(json_str(s, "name", ""), out->name, 64);
                 PecXrayU8W(json_str(s, "host", ""), out->host, 128);
                 out->port = (int)json_long(s, "port", 0);
+                PecXrayU8W(json_str(s, "meta", ""), out->meta, 64);
                 if (out->host[0]) listedCount++;
             }
         }
@@ -642,6 +664,19 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
     g_xray.serverCount = srvCount;
     g_xray.listedServers = listedCount;
     for (int i = 0; i < listedCount; i++) g_xray.servers[i] = listed[i];
+    /* MOCKUP-UI-1: panel usage/expiry for the home page (cosmetic, fail-open). */
+    {
+        JVal* sub = json_get(block, "subscription");
+        if (sub && sub->type == J_OBJ) {
+            PecXrayU8W(json_str(sub, "expiresAt", ""), g_xray.expireAt, 32);
+            g_xray.trafficUsedBytes = json_u64(sub, "trafficUsedBytes", 0);
+            g_xray.trafficLimitBytes = json_u64(sub, "trafficLimitBytes", 0);
+        } else {
+            g_xray.expireAt[0] = 0;
+            g_xray.trafficUsedBytes = 0;
+            g_xray.trafficLimitBytes = 0;
+        }
+    }
     PecXrayLockLeave();
 
     if (cfgChanged) {

@@ -49,6 +49,14 @@ export interface RemnawaveSubscription {
     isActive: boolean;
     userStatus: string;
     shortUuid: string;
+    // MOCKUP-UI-1: usage/expiry fields from GetSubscriptionByUsernameResponseDto.
+    // The panel sends byte counters as decimal strings.
+    expiresAt?: string | null;
+    daysLeft?: number | string | null;
+    trafficUsed?: string | null;
+    trafficLimit?: string | null;
+    trafficUsedBytes?: string | number | null;
+    trafficLimitBytes?: string | number | null;
   };
   links: string[];
   ssConfLinks: Record<string, string>;

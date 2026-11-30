@@ -14,6 +14,7 @@ import {
   parseVlessLink,
   buildXrayUserConfig,
   buildXraySyncBlock,
+  buildXraySubscriptionInfo,
   DEFAULT_XRAY_RUNTIME_SETTINGS,
 } from "../src/xrayRuntime.js";
 import { createXrayRuntimeRouter } from "../src/routes/xrayRuntimeRoutes.js";
@@ -187,6 +188,35 @@ test("XR-1: buildXrayUserConfig renders shared inbound, per-user account, and ow
   const ipRule = routing.rules.find((r: any) => r.ip);
   assert.ok(ipRule, "private IP bypass rule present");
   assert.ok(!ipRule.ip.includes("private"), "XRAY-CFGFIX-1: 'private' keyword rejected by xray 26.x, must be CIDRs");
+
+  // MOCKUP-UI-1: per-server protocol meta for the client home page.
+  assert.equal(servers[0].meta, "VLESS / TCP / REALITY");
+  assert.equal(servers[1].meta, "VLESS / TCP / TLS");
+});
+
+test("MOCKUP-UI-1: buildXraySubscriptionInfo converts panel counters defensively", () => {
+  const info = buildXraySubscriptionInfo({
+    expiresAt: "2027-01-31T00:00:00.000Z",
+    trafficUsedBytes: "1073741824",
+    trafficLimitBytes: 5368709120,
+  } as any);
+  assert.deepEqual(info, {
+    expiresAt: "2027-01-31T00:00:00.000Z",
+    trafficUsedBytes: 1073741824,
+    trafficLimitBytes: 5368709120,
+  });
+
+  assert.equal(buildXraySubscriptionInfo(undefined), undefined);
+  assert.equal(buildXraySubscriptionInfo({} as any), undefined);
+  // garbage / negative counters are omitted, valid ones kept (fail-open cosmetic data)
+  assert.deepEqual(
+    buildXraySubscriptionInfo({ expiresAt: "  ", trafficUsedBytes: "abc", trafficLimitBytes: "-5" } as any),
+    undefined
+  );
+  assert.deepEqual(
+    buildXraySubscriptionInfo({ expiresAt: "2027-05-04", trafficUsedBytes: "-5", trafficLimitBytes: "900" } as any),
+    { expiresAt: "2027-05-04", trafficLimitBytes: 900 }
+  );
 });
 
 test("XR-1: buildXrayUserConfig fails closed on empty subscription and bad port", () => {

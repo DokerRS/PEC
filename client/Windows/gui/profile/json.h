@@ -219,6 +219,21 @@ static long json_long(const JVal* obj, const char* key, long def)
     return (v && v->type == J_NUM) ? (long)v->nval : def;
 }
 
+/* MOCKUP-UI-1: 64-bit numeric that also accepts decimal strings (Remnawave
+ * byte counters may arrive either way). Returns def when absent/unparsable. */
+static unsigned __int64 json_u64(const JVal* obj, const char* key, unsigned __int64 def)
+{
+    JVal* v = json_get(obj, key);
+    if (!v) return def;
+    if (v->type == J_NUM) return v->nval >= 0 ? (unsigned __int64)v->nval : def;
+    if (v->type == J_STR && v->sval && v->sval[0]) {
+        char* end = NULL;
+        unsigned __int64 n = strtoull(v->sval, &end, 10);
+        if (end && end != v->sval) return n;
+    }
+    return def;
+}
+
 // writer (growable UTF-8 buffer)
 typedef struct { char* buf; size_t len, cap; } StrBuf;
 

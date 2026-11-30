@@ -361,8 +361,24 @@ export function buildXrayUserConfig(params: {
 
   return {
     config,
-    servers: servers.map((s) => ({ name: s.name, host: s.host, port: s.port })),
+    // MOCKUP-UI-1: per-server protocol meta ("VLESS / TCP / REALITY") for the
+    // client's server list. Purely cosmetic, derived from the parsed link.
+    servers: servers.map((s) => ({
+      name: s.name,
+      host: s.host,
+      port: s.port,
+      meta: buildServerMeta(s),
+    })),
   };
+}
+
+/** Human-readable protocol summary for one parsed server (MOCKUP-UI-1). */
+function buildServerMeta(s: ParsedVlessServer): string {
+  const parts = ["VLESS", (s.network || "tcp").toUpperCase()];
+  const sec = (s.security || "none").toLowerCase();
+  if (sec === "reality") parts.push("REALITY");
+  else if (sec === "tls" || sec === "xtls") parts.push("TLS");
+  return parts.join(" / ");
 }
 
 /* ------------------------------------------------------------------ */
@@ -377,13 +393,42 @@ export interface XraySyncBlock {
   proxyUser?: string;
   proxyPass?: string;
   config?: Record<string, unknown>;
-  servers?: Array<{ name: string; host: string; port: number }>;
+  servers?: Array<{ name: string; host: string; port: number; meta?: string }>;
+  /** MOCKUP-UI-1: panel usage/expiry info for the client home page. */
+  subscription?: {
+    expiresAt?: string;
+    trafficUsedBytes?: number;
+    trafficLimitBytes?: number;
+  };
   reason?: string;
   /** XRAY-TESTMODE-1: true when the block was delivered bypassing AD checks. */
   testMode?: boolean;
 }
 
 const XRAY_BLOCK_DISABLED: XraySyncBlock = { enabled: false };
+
+/**
+ * MOCKUP-UI-1: extract usage/expiry counters from the panel subscription DTO
+ * for the client home page. Byte counters arrive as decimal strings; convert
+ * defensively and omit anything non-finite (fail-open — cosmetic data).
+ */
+export function buildXraySubscriptionInfo(
+  user: RemnawaveSubscription["user"] | undefined,
+): XraySyncBlock["subscription"] | undefined {
+  if (!user) return undefined;
+  const info: NonNullable<XraySyncBlock["subscription"]> = {};
+  const expiresAt = typeof user.expiresAt === "string" && user.expiresAt.trim() ? user.expiresAt.trim() : "";
+  if (expiresAt) info.expiresAt = expiresAt;
+  const toNum = (v: string | number | null | undefined): number | undefined => {
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+  const used = toNum(user.trafficUsedBytes);
+  if (used !== undefined) info.trafficUsedBytes = used;
+  const limit = toNum(user.trafficLimitBytes);
+  if (limit !== undefined) info.trafficLimitBytes = limit;
+  return Object.keys(info).length ? info : undefined;
+}
 
 /**
  * Build the `xrayRuntime` block delivered to clients/extensions for one AD
@@ -438,6 +483,7 @@ export async function buildXraySyncBlock(params: {
       proxyUser: user,
       proxyPass: secret,
       servers: rendered.servers,
+      subscription: buildXraySubscriptionInfo(subscription.user),
     };
     // The extension only needs the local listener coordinates + credentials
     // (PEC-App owns the config file); the native client receives the full

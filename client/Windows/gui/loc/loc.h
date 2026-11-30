@@ -84,6 +84,10 @@ enum {
     S_XRAY_SUBTITLE, S_XRAY_SERVERS_TABLE,
     S_SRV_SUBTITLE, S_RULES_SUBTITLE, S_CONN_SUBTITLE, S_LOG_SUBTITLE, S_SET_SUBTITLE,
     S_SET_BEHAVIOR, S_SET_LOGGING, S_SET_SERVERSYNC,
+    /* MOCKUP-UI-1: home (connect) page */
+    S_HOME_TITLE, S_HOME_CONNECTED, S_HOME_STOPPED, S_HOME_WAITING,
+    S_HOME_UPTIME, S_HOME_SERVERS, S_HOME_SUB, S_HOME_USAGE, S_HOME_EXPIRES,
+    S_HOME_NOEXPIRE, S_HOME_PRIMARY,
     S_COUNT
 };
 
@@ -408,6 +412,17 @@ static const wchar_t* const g_strings[S_COUNT][3] = {
     /* S_SET_BEHAVIOR          */ { L"Поведение", L"Behavior", L"行为" },
     /* S_SET_LOGGING           */ { L"Журналирование", L"Logging", L"日志记录" },
     /* S_SET_SERVERSYNC        */ { L"Сервер PEC", L"PEC server", L"PEC 服务器" },
+    /* S_HOME_TITLE            */ { L"Подключение", L"Connection", L"连接" },
+    /* S_HOME_CONNECTED        */ { L"ПОДКЛЮЧЕНО", L"CONNECTED", L"已连接" },
+    /* S_HOME_STOPPED          */ { L"ОСТАНОВЛЕНО", L"STOPPED", L"已停止" },
+    /* S_HOME_WAITING          */ { L"ОЖИДАНИЕ СИНХРОНИЗАЦИИ", L"AWAITING SYNC", L"等待同步" },
+    /* S_HOME_UPTIME           */ { L"аптайм", L"uptime", L"运行时间" },
+    /* S_HOME_SERVERS          */ { L"сервера", L"servers", L"服务器" },
+    /* S_HOME_SUB              */ { L"Подписка", L"Subscription", L"订阅" },
+    /* S_HOME_USAGE            */ { L"использовано", L"used", L"已使用" },
+    /* S_HOME_EXPIRES          */ { L"Истекает: ", L"Expires: ", L"到期: " },
+    /* S_HOME_NOEXPIRE         */ { L"Бессрочная", L"No expiry", L"无期限" },
+    /* S_HOME_PRIMARY          */ { L"основной", L"primary", L"主节点" },
 };
 
 #ifdef __cplusplus
