@@ -177,12 +177,16 @@ test("XR-1: buildXrayUserConfig renders shared inbound, per-user account, and ow
   assert.equal(outbounds[1].settings.vnext[0].users[0].encryption, "none");
 
   const routing = config.routing as any;
-  assert.deepEqual(routing.balancerInfo.selector, ["remna_1", "remna_2"]);
-  assert.equal(routing.balancerInfo.fallbackTag, "remna_1");
+  assert.deepEqual(routing.balancers[0].selector, ["remna_1", "remna_2"]);
+  assert.equal(routing.balancers[0].tag, "remna_pool");
+  assert.equal(routing.balancerInfo, undefined, "XRAY-CFGFIX-1: balancerInfo key is ignored by xray, must not be emitted");
+  assert.equal(routing.balancers[0].fallbackTag, undefined, "XRAY-CFGFIX-1: fallbackTag breaks xray 26.x startup");
   const userRule = routing.rules.find((r: any) => r.user);
   assert.deepEqual(userRule.user, ["ivanov"]);
   assert.equal(userRule.balancerTag, "remna_pool");
-  assert.ok(routing.rules.some((r: any) => r.ip), "private IP bypass rule present");
+  const ipRule = routing.rules.find((r: any) => r.ip);
+  assert.ok(ipRule, "private IP bypass rule present");
+  assert.ok(!ipRule.ip.includes("private"), "XRAY-CFGFIX-1: 'private' keyword rejected by xray 26.x, must be CIDRs");
 });
 
 test("XR-1: buildXrayUserConfig fails closed on empty subscription and bad port", () => {

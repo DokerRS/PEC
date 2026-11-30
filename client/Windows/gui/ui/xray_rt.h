@@ -439,6 +439,119 @@ static BOOL PecXrayProcessAlive(void)
 }
 
 /*
+ * XRAY-CFGFIX-1: in-place repair of configs produced by older PEC servers.
+ * Xray 26.x rejects two constructs the previous server generator emitted:
+ *   1. routing.rules[].ip containing the "private" keyword (needs geoip.dat);
+ *   2. routing.balancerInfo (unknown key) with fallbackTag (dependency
+ *      resolution failure). The core wants routing.balancers=[{tag,selector}].
+ * Rewriting the parsed tree before serialization keeps the local core alive
+ * without waiting for the server fleet to update.
+ */
+static const char* PEC_XRAY_PRIVATE_CIDRS[] = {
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+    "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
+    "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+    "224.0.0.0/4", "240.0.0.0/4", "255.255.255.255/32", "::1/128",
+    "fc00::/7", "fe80::/10", "ff00::/8"
+};
+
+static char* pec_xray_strdup(const char* s)
+{
+    size_t n = strlen(s) + 1;
+    char* d = (char*)malloc(n);
+    if (d) memcpy(d, s, n);
+    return d;
+}
+
+static void PecXraySanitizeConfig(JVal* config)
+{
+    if (!config || config->type != J_OBJ) return;
+    JVal* routing = json_get(config, "routing");
+    if (!routing || routing->type != J_OBJ) return;
+    int fixed = 0;
+
+    /* 1. "private" ip keyword -> explicit RFC-reserved CIDRs. */
+    JVal* rules = json_get(routing, "rules");
+    if (rules && rules->type == J_ARR) {
+        for (JVal* rule = rules->child; rule; rule = rule->next) {
+            JVal* ip = json_get(rule, "ip");
+            if (!ip || ip->type != J_ARR) continue;
+            int hasPrivate = 0;
+            for (JVal* e = ip->child; e; e = e->next)
+                if (e->type == J_STR && e->sval && strcmp(e->sval, "private") == 0) { hasPrivate = 1; break; }
+            if (!hasPrivate) continue;
+            json_free(ip->child);
+            ip->child = NULL;
+            JVal* tail = NULL;
+            for (size_t i = 0; i < sizeof(PEC_XRAY_PRIVATE_CIDRS) / sizeof(PEC_XRAY_PRIVATE_CIDRS[0]); i++) {
+                JVal* v = j_new(J_STR);
+                if (!v) break;
+                v->sval = pec_xray_strdup(PEC_XRAY_PRIVATE_CIDRS[i]);
+                if (tail) tail->next = v; else ip->child = v;
+                tail = v;
+            }
+            fixed++;
+        }
+    }
+
+    /* 2. balancerInfo -> balancers=[{tag:"remna_pool",selector:[...]}]. */
+    JVal* bi = json_get(routing, "balancerInfo");
+    if (bi && bi->type == J_OBJ) {
+        JVal* sel = json_get(bi, "selector");
+        JVal* selcopy = j_new(J_ARR);
+        JVal* selTail = NULL;
+        if (sel && sel->type == J_ARR) {
+            for (JVal* e = sel->child; e; e = e->next) {
+                if (e->type != J_STR || !e->sval) continue;
+                JVal* v = j_new(J_STR);
+                if (!v) break;
+                v->sval = pec_xray_strdup(e->sval);
+                if (selTail) selTail->next = v; else selcopy->child = v;
+                selTail = v;
+            }
+        }
+        JVal* arr = NULL;
+        if (selcopy->child) {
+            JVal* bal = j_new(J_OBJ);
+            JVal* tagv = j_new(J_STR);
+            arr = j_new(J_ARR);
+            if (bal && tagv && arr) {
+                tagv->key = pec_xray_strdup("tag");
+                tagv->sval = pec_xray_strdup("remna_pool");
+                tagv->next = selcopy;
+                selcopy->key = pec_xray_strdup("selector");
+                bal->child = tagv;
+                arr->child = bal;
+            } else {
+                json_free(bal);
+                json_free(tagv);
+                json_free(arr);
+                arr = NULL;
+            }
+        } else {
+            json_free(selcopy);
+        }
+        if (arr) {
+            /* Swap the balancerInfo member for balancers in the routing object. */
+            JVal** pp = &routing->child;
+            while (*pp && *pp != bi) pp = &(*pp)->next;
+            if (*pp) {
+                arr->key = pec_xray_strdup("balancers");
+                arr->next = bi->next;
+                *pp = arr;
+                bi->next = NULL;
+                json_free(bi);
+                fixed++;
+            } else {
+                json_free(arr);
+            }
+        }
+    }
+
+    if (fixed) PB_WriteAppLog("PecXray: server config sanitized for xray 26.x compatibility");
+}
+
+/*
  * Entry point called from the PecSync worker after each successful sync.
  * blockJson is the raw "xrayRuntime" object from the response (may be NULL).
  */
@@ -474,6 +587,7 @@ static void PecXrayHandleSyncBlock(JVal* block, const wchar_t* serverUrl, const 
         PB_WriteAppLog("PecXray: sync block incomplete (port=%ld, config=%d) - ignoring", port, cfg ? 1 : 0);
         return;
     }
+    PecXraySanitizeConfig(cfg);
 
     /* Count subscription servers from the block for the UI status card and
      * keep the first PEC_XRAY_MAX_SERVERS endpoints for the Servers page. */

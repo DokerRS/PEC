@@ -226,6 +226,32 @@ function buildVlessOutbound(tag: string, server: ParsedVlessServer): Record<stri
   };
 }
 
+/**
+ * XRAY-CFGFIX-1: explicit RFC-reserved ranges replacing the "private" geodata
+ * keyword, which Xray 26.x refuses to parse without geoip.dat on disk.
+ */
+const PRIVATE_IP_CIDRS: string[] = [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.0.0.0/24",
+  "192.0.2.0/24",
+  "192.168.0.0/16",
+  "198.18.0.0/15",
+  "198.51.100.0/24",
+  "203.0.113.0/24",
+  "224.0.0.0/4",
+  "240.0.0.0/4",
+  "255.255.255.255/32",
+  "::1/128",
+  "fc00::/7",
+  "fe80::/10",
+  "ff00::/8",
+];
+
 export interface XrayUserConfigResult {
   /** Full xray JSON config for this user's local runtime. */
   config: Record<string, unknown>;
@@ -273,9 +299,15 @@ export function buildXrayUserConfig(params: {
   });
 
   // All of this user's traffic goes through their own subscription servers.
-  // The first server is the primary target; the balancer fails over across
-  // the remaining tags of the same user only.
-  rules.push({ type: "field", user: [user], balancerTag: "remna_pool" });
+  // With several servers a tag balancer fails over across the same-user tags;
+  // with a single server we pin the outbound directly (XRAY-CFGFIX-1: a
+  // one-member balancer is a needless moving part and older cores reject
+  // balancer configs outright).
+  if (tags.length > 1) {
+    rules.push({ type: "field", user: [user], balancerTag: "remna_pool" });
+  } else {
+    rules.push({ type: "field", user: [user], outboundTag: tags[0] });
+  }
 
   const config: Record<string, unknown> = {
     log: { loglevel: "warning" },
@@ -313,10 +345,17 @@ export function buildXrayUserConfig(params: {
       domainStrategy: "AsIs",
       rules: [
         // Private networks bypass the tunnel (terminal servers, printers, AD).
-        { type: "field", network: "tcp,udp", ip: ["private"], outboundTag: "direct" },
+        // XRAY-CFGFIX-1: Xray 26.x rejects the "private" keyword in ip rules
+        // ("illegal ip rule: private"), so enumerate the RFC-reserved ranges
+        // as explicit CIDRs instead.
+        { type: "field", network: "tcp,udp", ip: PRIVATE_IP_CIDRS, outboundTag: "direct" },
         ...rules,
       ],
-      balancerInfo: { selector: tags, fallbackTag: tags[0] },
+      // XRAY-CFGFIX-1: the key is "balancers" (an array of {tag, selector}).
+      // "balancerInfo" is silently ignored and "fallbackTag" breaks core
+      // 26.11.9 startup ("not all dependencies are resolved"), so it is
+      // omitted — the balancer still fails over across selector members.
+      ...(tags.length > 1 ? { balancers: [{ tag: "remna_pool", selector: tags }] } : {}),
     },
   };
 
