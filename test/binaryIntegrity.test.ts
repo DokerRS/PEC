@@ -10,10 +10,10 @@ import crypto from "node:crypto";
  * Pinned per Security Requirement M-22.
  */
 export const EXPECTED_WINDOWS_BINARY_HASHES: Record<string, string> = {
-  "PEC-App.exe": "0359f1a67d930491381a569c84d2a9640e9900f4bf2866eb97e60c1d5b3f93f5",
-  "PEC-CLI.exe": "e9377db1339ee74d09ff666adfc176317e94c6bb8b3bd119bc77331cff8ae7f9",
-  "PECAppSvc.exe": "9eb04e786582dbbb48b1695cfc5098caaf04e5a3af217d3a357f0fbf9ee3cf51",
-  "PEC-App-Setup.exe": "80866b2d16a4e340492224a49227c33aca615e236439e55549356f1ddfa9865c",
+  "PEC-App.exe": "4960293260359fa9b2e2fa1232184401f2e53451a48d232ae78c6b461e2170ed",
+  "PEC-CLI.exe": "0f3e325fe1872a9845ab42706235ab4fd52ac5f3f1dcc22f37ff245f36007112",
+  "PECAppSvc.exe": "35036a639a93dcfae1f20c52bae44df5d1154433a141025818c545343333f945",
+  "PEC-App-Setup.exe": "3bbfee0653ab2a2314c33ec40e9b1d8f62d139aad7d88deae004837561ab676b",
   "PECAppCore.dll": "a6cf9a288d5a776dcf026ae40c9ba4af682f9e7a29f41f9cbbf677825d9c3423",
   "WinDivert.dll": "c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2",
   "WinDivert64.sys": "8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2",

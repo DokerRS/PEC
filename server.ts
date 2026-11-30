@@ -5,7 +5,7 @@ import path from "node:path";
 import { ensureKeyExists, packageExtension } from "./src/packager.js";
 import { startScheduler, stopScheduler } from "./src/scheduler.js";
 import { atomicWriteCreds, ensureCredsStore, getCredsStorePath } from "./src/rotate.js";
-import { securityHeadersMiddleware, safeCorsMiddleware, createTokenAuthMiddleware, resolveAdminToken } from "./src/middleware/security.js";
+import { securityHeadersMiddleware, safeCorsMiddleware, createTokenAuthMiddleware, resolveAdminToken, isPublicApiPath } from "./src/middleware/security.js";
 import { createCredsRouter } from "./src/routes/credsRoutes.js";
 import { createRoutingRouter } from "./src/routes/routingRoutes.js";
 import { createInstancesRouter } from "./src/routes/instancesRoutes.js";
@@ -20,6 +20,7 @@ import { createAppSyncRouter } from "./src/routes/appSyncRoutes.js";
 import { createMetricsRouter } from "./src/routes/metricsRoutes.js";
 import { createAdRouter } from "./src/routes/adRoutes.js";
 import { createServerThemeRouter } from "./src/routes/serverThemeRoutes.js";
+import { createXrayRuntimeRouter } from "./src/routes/xrayRuntimeRoutes.js";
 import { recordRateLimitBlock } from "./src/metrics.js";
 import { logger } from "./src/logger.js";
 import { initDefaultProxyIfNeeded } from "./src/proxies.js";
@@ -170,7 +171,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       tag = "[PAC]";
     } else if (url.startsWith("/api/routing")) {
       tag = "[ROUTING]";
-    } else if (url.startsWith("/api/proxies") || url.startsWith("/api/3xui")) {
+    } else if (url.startsWith("/api/proxies") || url.startsWith("/api/remnawave")) {
       tag = "[PROXIES]";
     }
 
@@ -231,18 +232,10 @@ app.use(["/api/sync", "/api/app/sync"], (req: Request, res: Response, next: Next
   }
   next();
 });
-const PUBLIC_API_PATHS = new Set([
-  "/ip-echo",
-  "/sync",
-  "/app/sync",
-  "/auth/status",
-  "/auth/setup-verify",
-  "/auth/setup-credentials",
-  "/auth/login",
-  "/auth/session",
-]);
+// The whitelist lives in the security module so route tests can mount the very
+// same predicate (see isPublicApiPath). req.path here is relative to "/api".
 app.use("/api", (req: Request, res: Response, next: NextFunction) => {
-  if (PUBLIC_API_PATHS.has(req.path) || req.path.startsWith("/releases/download/")) {
+  if (isPublicApiPath(req.path)) {
     return next();
   }
   return adminAuth(req, res, next);
@@ -292,6 +285,7 @@ app.use(createAppBuilderRouter(() => EXT_SHARED_TOKEN, () => ADMIN_TOKEN));
 app.use(createRotationRouter());
 app.use("/api/ad", createAdRouter(adminAuth));
 app.use("/api/server-theme", createServerThemeRouter(adminAuth));
+app.use("/api/xray-runtime", createXrayRuntimeRouter(adminAuth, () => EXT_SHARED_TOKEN));
 app.use(createProxiesRouter());
 app.use(createReleasesRouter(() => ADMIN_TOKEN, createCookieAuthenticator(), () => EXT_SHARED_TOKEN));
 app.use(createAppSyncRouter(() => EXT_SHARED_TOKEN, () => ADMIN_TOKEN, createCookieAuthenticator()));
@@ -318,7 +312,7 @@ app.get("/", (req: Request, res: Response) => {
     return res.json({
       title: "Corp Proxy Auth & Extension Studio",
       version: getAppVersion(),
-      description: "Mini-server managing selective routing, GeoBases, extension constructor studio, GPO distribution, and 3x-ui rotation.",
+      description: "Mini-server managing selective routing, GeoBases, extension constructor studio, GPO distribution, and Remnawave rotation.",
       endpoints: [
         "GET /healthz",
         "GET /creds",
@@ -338,7 +332,7 @@ app.get("/", (req: Request, res: Response) => {
         "GET /api/rotation/config",
         "POST /api/rotation/config",
         "POST /api/rotation/rotate-now",
-        "POST /api/3xui/test",
+        "POST /api/remnawave/test",
         "GET /api/status",
         "GET /api/github/releases",
       ],

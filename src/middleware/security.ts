@@ -159,6 +159,43 @@ export function createRateLimiter(options: {
 }
 
 /**
+ * API paths allowed to reach their router before the server-wide admin gate.
+ * Paths are relative to the "/api" mount. Each of these carries its own
+ * authentication further down (fleet token, sync token, session bootstrap),
+ * so the admin gate must not short-circuit them with a 401.
+ *
+ * Kept here (next to the admin middleware) instead of inline in server.ts so
+ * that a route test can mount the exact production predicate - a copy-pasted
+ * whitelist in tests once let a fleet-only route ship while every client got
+ * "X-ADMIN-TOKEN required" from the gate.
+ */
+export const PUBLIC_API_PATHS = new Set([
+  "/ip-echo",
+  "/sync",
+  "/app/sync",
+  "/auth/status",
+  "/auth/setup-verify",
+  "/auth/setup-credentials",
+  "/auth/login",
+  "/auth/session",
+]);
+
+/**
+ * Pinned Xray core download: authenticated inside the xray-runtime router with
+ * the low-privilege fleet token, so it must bypass the admin gate. The version
+ * segment is validated by the router (isValidXrayVersion) before any file access.
+ */
+const FLEET_DOWNLOAD_PATH_RE = /^\/xray-runtime\/binaries\/[^/]+\/download$/;
+
+export function isPublicApiPath(path: string): boolean {
+  return (
+    PUBLIC_API_PATHS.has(path) ||
+    path.startsWith("/releases/download/") ||
+    FLEET_DOWNLOAD_PATH_RE.test(path)
+  );
+}
+
+/**
  * Timing-safe string comparison that does not leak the token length.
  * Both inputs are SHA-256 digested first, so the comparison always operates
  * on equal-length buffers and fails in constant time.
