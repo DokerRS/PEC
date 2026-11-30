@@ -3018,7 +3018,7 @@ static void RenderOverviewTab()
     }
 
     // ---- Giant circular power button ----------------------------------------
-    const float btnD = 160.0f;
+    const float btnD = 140.0f;
     if (g_homeSel >= xr.serverCount) g_homeSel = 0;
     if (g_homeSel < 0) g_homeSel = 0;
 
@@ -3158,14 +3158,16 @@ static void RenderOverviewTab()
             if (overRefresh) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             if (overRefresh && ImGui::IsMouseClicked(0)) PecSyncTriggerNow();
         }
+        y += headH;
 
         // sync line: "автообновление 1ч · обновлено HH:MM:SS"
         {
             char syncLine[128];
             if (g_lastSyncTime.wYear > 0) {
-                _snprintf_s(syncLine, sizeof(syncLine), _TRUNCATE, "%s \xc2\xb7 %s %02d:%02d:%02d",
+                _snprintf_s(syncLine, sizeof(syncLine), _TRUNCATE, "%s \xc2\xb7 %s %02d.%02d.%04d %02d:%02d",
                     T(S_HOME_AUTOUPDATE), T(S_HOME_UPDATED),
-                    g_lastSyncTime.wHour, g_lastSyncTime.wMinute, g_lastSyncTime.wSecond);
+                    g_lastSyncTime.wDay, g_lastSyncTime.wMonth, g_lastSyncTime.wYear,
+                    g_lastSyncTime.wHour, g_lastSyncTime.wMinute);
             } else {
                 _snprintf_s(syncLine, sizeof(syncLine), _TRUNCATE, "%s", T(S_HOME_AUTOUPDATE));
             }
@@ -3253,14 +3255,35 @@ static void RenderOverviewTab()
 
             HomeDrawFlag(dl, ImVec2(pos.x + 30.0f, pos.y + rowH * 0.5f), HomeDetectFlag(srv.name));
 
-            // Mockup shows only the country name: drop a leading "XX " country
-            // code prefix (e.g. "DE Frankfurt") from the title.
+            // Mockup shows only the country name: drop a leading flag emoji
+            // (regional-indicator pair, e.g. "🇫🇮 Финляндия Vless") and/or a
+            // leading "XX " country code (e.g. "FI Финляндия") from the title.
+            // The code strip only applies when the rest of the name contains
+            // Cyrillic, so latin titles like "DE Frankfurt" keep their code.
             std::string nameU8 = WToUtf8(srv.name);
-            if (nameU8.size() > 3 && isupper((unsigned char)nameU8[0]) &&
-                isupper((unsigned char)nameU8[1]) && nameU8[2] == ' ')
-                nameU8.erase(0, 3);
+            {
+                // leading regional-indicator emoji bytes (U+1F1E6..U+1F1FF)
+                while (nameU8.size() >= 4 && (unsigned char)nameU8[0] == 0xF0 &&
+                       (unsigned char)nameU8[1] == 0x9F && (unsigned char)nameU8[2] == 0x87 &&
+                       (unsigned char)nameU8[3] >= 0xA8 && (unsigned char)nameU8[3] <= 0xBF)
+                    nameU8.erase(0, 4);
+                // leading spaces / NBSP
+                for (;;) {
+                    if (nameU8.size() >= 2 && (unsigned char)nameU8[0] == 0xC2 &&
+                        (unsigned char)nameU8[1] == 0xA0) { nameU8.erase(0, 2); continue; }
+                    if (!nameU8.empty() && (nameU8[0] == ' ' || nameU8[0] == '\t')) { nameU8.erase(0, 1); continue; }
+                    break;
+                }
+                if (nameU8.size() > 3 && isupper((unsigned char)nameU8[0]) &&
+                    isupper((unsigned char)nameU8[1]) && nameU8[2] == ' ') {
+                    bool hasCyr = false;
+                    for (size_t k = 3; k < nameU8.size(); k++)
+                        if ((unsigned char)nameU8[k] == 0xD0 || (unsigned char)nameU8[k] == 0xD1) { hasCyr = true; break; }
+                    if (hasCyr) nameU8.erase(0, 3);
+                }
+            }
             dl->AddText(font, fs * 1.02f, ImVec2(pos.x + 52.0f, pos.y + 11.0f), kText, nameU8.c_str());
-            std::string metaU8 = srv.meta[0] ? WToUtf8(srv.meta) : std::string(T(S_HOME_SERVERS));
+            std::string metaU8 = srv.meta[0] ? WToUtf8(srv.meta) : std::string("VLESS / REALITY");
             dl->AddText(font, fs * 0.78f, ImVec2(pos.x + 52.0f, pos.y + 32.0f), kMuted, metaU8.c_str());
 
             float rightEdge = pos.x + colW - 16.0f;
@@ -3293,12 +3316,20 @@ static void RenderOverviewTab()
     }
 
     // ---- Bottom tab bar (mockup: home / router / settings pill) --------------
+    // Anchored to the bottom edge of the visible page viewport (mockup-style
+    // floating bar), not after the scrolling content.
     {
-        ImGui::Dummy(ImVec2(0, fs * 0.9f));
         const float barH = fs * 2.3f;
         const float itemW = 64.0f;
         const float barW = itemW * 3.0f + 12.0f;
-        ImVec2 bmin(centerX - barW * 0.5f, ImGui::GetCursorScreenPos().y);
+        // reserve space so scrolled content never hides behind the floating bar
+        ImGui::Dummy(ImVec2(0, barH + fs * 0.8f));
+        // window Pos is absolute and does not shift with scrolling, so the bar
+        // stays pinned to the bottom of the visible child viewport even when
+        // the (long) server list makes the page scrollable.
+        float barY = ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - barH - fs * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(colX, barY));
+        ImVec2 bmin(centerX - barW * 0.5f, barY);
         ImVec2 bmax(bmin.x + barW, bmin.y + barH);
         dl->AddRectFilled(bmin, bmax, kCard, barH * 0.5f);
         dl->AddRect(bmin, bmax, kBorder, barH * 0.5f, 0, 1.0f);

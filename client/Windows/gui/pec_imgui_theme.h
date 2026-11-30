@@ -289,6 +289,34 @@ inline void ApplyProfileTheme(const PBProfile* prof, ImGuiStyle* dst = nullptr)
         }
     }
 
+    // MOCKUP-UI-3: the whole app must share ONE visual style — the neutral
+    // near-black mockup palette used by the home page. In dark mode the base
+    // surfaces are locked to those colors (server-pushed background/card no
+    // longer leak a second palette into the header, sidebar and other tabs);
+    // a custom accent from the profile is still honored.
+    if (!PecTheme::IsLightMode) {
+        PecTheme::CanvasBg      = ImVec4(0.035f, 0.035f, 0.039f, 1.0f); // #09090A
+        PecTheme::CardBg        = ImVec4(0.106f, 0.106f, 0.114f, 1.0f); // #1B1B1D
+        PecTheme::CardBgHover   = ImVec4(0.145f, 0.145f, 0.157f, 1.0f); // #252528
+        PecTheme::FrameBg       = ImVec4(0.157f, 0.157f, 0.169f, 1.0f); // #28282B
+        PecTheme::FrameBgHover  = ImVec4(0.204f, 0.204f, 0.220f, 1.0f); // #343438
+        PecTheme::FrameBgActive = ImVec4(0.255f, 0.255f, 0.275f, 1.0f); // #414146
+        PecTheme::BorderColor   = ImVec4(1.000f, 1.000f, 1.000f, 0.055f);
+        PecTheme::BorderLight   = ImVec4(1.000f, 1.000f, 1.000f, 0.035f);
+        PecTheme::TextPrimary   = ImVec4(0.949f, 0.949f, 0.949f, 1.0f); // #F2F2F2
+        PecTheme::TextSecondary = ImVec4(0.596f, 0.596f, 0.612f, 1.0f); // #98989C
+        PecTheme::TextMuted     = PecTheme::TextSecondary;
+        PecTheme::TextDisabled  = ImVec4(0.439f, 0.439f, 0.455f, 1.0f); // #707074
+        PecTheme::SuccessColor  = ImVec4(0.180f, 0.800f, 0.443f, 1.0f); // #2ECC71
+        PecTheme::SuccessDirect = PecTheme::SuccessColor;
+        const bool customPrimary = (prof && prof->theme.hasTheme && prof->theme.primary);
+        if (!customPrimary) {
+            PecTheme::PrimaryAccent = ImVec4(0.180f, 0.800f, 0.443f, 1.0f); // #2ECC71
+            PecTheme::HoverAccent   = ImVec4(0.424f, 0.871f, 0.580f, 1.0f); // #6CDE94
+            PecTheme::ActiveAccent  = ImVec4(0.145f, 0.639f, 0.353f, 1.0f); // #25A35A
+        }
+    }
+
     // GUI-REDESIGN-1: derive chrome tokens from the final palette so custom
     // server-pushed colors keep the sidebar/hero in sync with the theme.
     {
