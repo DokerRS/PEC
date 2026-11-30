@@ -41,6 +41,7 @@
 #include <mutex>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 #include <cmath>
 #include <cfloat>
 #include <cstdlib>
@@ -2911,6 +2912,42 @@ static void HomeDrawSpacedText(ImDrawList* dl, ImFont* font, float fontSize, ImV
     }
 }
 
+// Circular refresh arrow (mockup "↻" affordance), optionally spinning.
+static void HomeDrawRefresh(ImDrawList* dl, ImVec2 center, float r, ImU32 col, float spin)
+{
+    const float a0 = spin - (float)(IM_PI * 0.35);
+    const float a1 = spin + (float)(IM_PI * 1.45);
+    dl->PathArcTo(center, r, a0, a1, 24);
+    dl->PathStroke(col, ImDrawFlags_None, 1.8f);
+    // arrowhead at the arc end
+    const float ex = center.x + cosf(a1) * r;
+    const float ey = center.y + sinf(a1) * r;
+    const float tang = a1 + (float)(IM_PI * 0.5);
+    const float hs = r * 0.55f;
+    ImVec2 p1(ex + cosf(tang) * hs, ey + sinf(tang) * hs);
+    ImVec2 p2(ex + cosf(tang + 2.4f) * hs, ey + sinf(tang + 2.4f) * hs);
+    ImVec2 p3(ex + cosf(tang - 2.4f) * hs, ey + sinf(tang - 2.4f) * hs);
+    dl->PathLineTo(p1); dl->PathLineTo(p2); dl->PathLineTo(p3);
+    dl->PathFillConvex(col);
+}
+
+// Downward chevron "⌄" for the subscription card header.
+static void HomeDrawChevron(ImDrawList* dl, ImVec2 center, float s, ImU32 col)
+{
+    dl->PathLineTo(ImVec2(center.x - s, center.y - s * 0.55f));
+    dl->PathLineTo(ImVec2(center.x, center.y + s * 0.55f));
+    dl->PathLineTo(ImVec2(center.x + s, center.y - s * 0.55f));
+    dl->PathStroke(col, ImDrawFlags_Closed, 1.8f);
+}
+
+static void HomeFormatRate(double bps, char* out, size_t cch)
+{
+    if (bps < 0.0) bps = 0.0;
+    if (bps < 1024.0) _snprintf_s(out, cch, _TRUNCATE, "%.0f B/s", bps);
+    else if (bps < 1048576.0) _snprintf_s(out, cch, _TRUNCATE, "%.0f KB/s", bps / 1024.0);
+    else _snprintf_s(out, cch, _TRUNCATE, "%.2f MB/s", bps / 1048576.0);
+}
+
 static void RenderOverviewTab()
 {
     ProfileLock lock;
@@ -2921,25 +2958,26 @@ static void RenderOverviewTab()
 
     wchar_t syncStatus[128] = { 0 };
     PecSyncGetStatusStr(syncStatus, 128);
+    (void)syncStatus;
 
     // ---- Page-local mockup palette -----------------------------------------
-    const ImU32 kCanvas  = IM_COL32(22, 22, 22, 255);
-    const ImU32 kCard    = IM_COL32(31, 31, 31, 255);
-    const ImU32 kFrame   = IM_COL32(42, 42, 42, 255);
-    const ImU32 kBorder  = IM_COL32(255, 255, 255, 16);
-    const ImU32 kText    = IM_COL32(240, 240, 240, 255);
-    const ImU32 kMuted   = IM_COL32(150, 150, 150, 255);
-    const ImU32 kFaint   = IM_COL32(110, 110, 110, 255);
+    // MOCKUP-UI-2: near-pure-black canvas and softer cards to match the mockup.
+    const ImU32 kCanvas  = IM_COL32(9, 9, 10, 255);
+    const ImU32 kCard    = IM_COL32(27, 27, 29, 255);
+    const ImU32 kFrame   = IM_COL32(40, 40, 43, 255);
+    const ImU32 kBorder  = IM_COL32(255, 255, 255, 14);
+    const ImU32 kText    = IM_COL32(242, 242, 242, 255);
+    const ImU32 kMuted   = IM_COL32(152, 152, 156, 255);
+    const ImU32 kFaint   = IM_COL32(112, 112, 116, 255);
     const ImU32 kGreen   = IM_COL32(46, 204, 113, 255);
     const ImU32 kAmber   = IM_COL32(240, 173, 78, 255);
-    const ImU32 kCircleOn  = IM_COL32(236, 236, 236, 255);
-    const ImU32 kCircleOff = IM_COL32(64, 64, 64, 255);
+    const ImU32 kCircleOn  = IM_COL32(246, 246, 246, 255);
+    const ImU32 kCircleOff = IM_COL32(62, 62, 66, 255);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* font = ImGui::GetFont();
     const float fs = ImGui::GetFontSize();
     const float availW = ImGui::GetContentRegionAvail().x;
-    const float centerX = ImGui::GetCursorScreenPos().x + availW * 0.5f;
 
     // Keep the page canvas near-black regardless of the server-pushed theme.
     {
@@ -2950,19 +2988,41 @@ static void RenderOverviewTab()
         dl->AddRectFilled(wmin, wmax, kCanvas);
     }
 
-    // Page title
-    dl->AddText(font, fs * 1.25f, ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y),
-        kText, T(S_HOME_TITLE));
-    ImGui::Dummy(ImVec2(0, fs * 1.25f + fs * 0.55f));
+    // MOCKUP-UI-2: everything lives in a centered column ~560px wide, like the
+    // mobile mockup; wide desktop windows get empty margins instead of stretch.
+    const float colW = (availW < 560.0f) ? availW : 560.0f;
+    const float colX = ImGui::GetCursorScreenPos().x + (availW - colW) * 0.5f;
+    const float centerX = colX + colW * 0.5f;
+    static float refreshSpin = 0.0f;
+    if (g_isSyncing) refreshSpin += 0.18f;
+
+    // ---- Top row: "Проверить подключение" + refresh affordance ---------------
+    {
+        const float rowH = fs * 1.6f;
+        ImVec2 pos(colX, ImGui::GetCursorScreenPos().y);
+        dl->AddText(font, fs * 0.95f, ImVec2(pos.x + 4.0f, pos.y + (rowH - fs) * 0.5f),
+            kMuted, T(S_HOME_CHECK));
+        const ImVec2 rc(pos.x + colW - rowH * 0.5f - 2.0f, pos.y + rowH * 0.5f);
+        const float rr = fs * 0.62f;
+        dl->AddCircleFilled(rc, rr + 5.0f, kCard, 0);
+        HomeDrawRefresh(dl, rc, rr, g_isSyncing ? kGreen : kText, refreshSpin);
+        ImGui::Dummy(ImVec2(0, rowH + fs * 0.25f));
+        const bool rowHover = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        // the refresh circle is on the right of the dummy row
+        const ImVec2 mp = ImGui::GetMousePos();
+        const bool overRefresh = mp.x > 0 &&
+            (mp.x - rc.x) * (mp.x - rc.x) + (mp.y - rc.y) * (mp.y - rc.y) <= (rr + 8.0f) * (rr + 8.0f);
+        if (overRefresh) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (overRefresh && ImGui::IsMouseClicked(0)) PecSyncTriggerNow();
+        (void)rowHover;
+    }
 
     // ---- Giant circular power button ----------------------------------------
-    // MOCKUP-UI-1: 190 -> 160 so the whole page fits typical viewports without
-    // scrolling (scroll used to clip the button and hide the title).
     const float btnD = 160.0f;
     if (g_homeSel >= xr.serverCount) g_homeSel = 0;
     if (g_homeSel < 0) g_homeSel = 0;
 
-    ImGui::Dummy(ImVec2(0, 4.0f));
+    ImGui::Dummy(ImVec2(0, fs * 0.4f));
     ImVec2 btnTopLeft(ImGui::GetCursorScreenPos().x + (availW - btnD) * 0.5f,
                       ImGui::GetCursorScreenPos().y);
     ImVec2 btnCenter(btnTopLeft.x + btnD * 0.5f, btnTopLeft.y + btnD * 0.5f);
@@ -3008,94 +3068,175 @@ static void RenderOverviewTab()
         T(captionId), captionCol, fs * 0.22f);
     ImGui::Dummy(ImVec2(0, fs * 1.5f));
 
-    // ---- Pill row: uptime / servers / core version ---------------------------
+    // ---- Rate pills: "↑ rate" | uptime | "↓ rate" -----------------------------
+    // No rate data exists in the protocol, so derive throughput client-side
+    // from trafficUsedBytes deltas (EMA-smoothed) and show it on both pills.
     {
+        static ULONGLONG prevTick = 0;
+        static unsigned __int64 prevBytes = 0;
+        static double emaBps = 0.0;
+        const ULONGLONG now = GetTickCount64();
+        if (prevTick != 0 && now > prevTick && xr.trafficUsedBytes >= prevBytes) {
+            double inst = (double)(xr.trafficUsedBytes - prevBytes) * 1000.0
+                / (double)(now - prevTick);
+            emaBps = (emaBps <= 0.0) ? inst : (emaBps * 0.7 + inst * 0.3);
+            if (emaBps < 0.5) emaBps = 0.0;
+        }
+        prevTick = now;
+        prevBytes = xr.trafficUsedBytes;
+
+        char up[96], down[96];
+        char rateTxt[32];
+        HomeFormatRate(emaBps, rateTxt, sizeof(rateTxt));
+        _snprintf_s(up, sizeof(up), _TRUNCATE, "\xe2\x86\x91 %s", rateTxt);
+        _snprintf_s(down, sizeof(down), _TRUNCATE, "\xe2\x86\x93 %s", rateTxt);
+
         char pill[96];
-        ImVec2 rowStart(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y);
+        ImVec2 rowStart(colX, ImGui::GetCursorScreenPos().y);
         float totalW = 0.0f;
         const float gap = 8.0f;
         struct { const char* text; ImU32 col; } pills[3];
         int pillCount = 0;
+        pills[pillCount].text = strdup(up); pills[pillCount].col = kMuted; pillCount++;
         if (xr.running && xr.uptimeMs > 0) {
-            char up[32]; HomeFormatUptime(xr.uptimeMs, up, sizeof(up));
-            _snprintf_s(pill, sizeof(pill), _TRUNCATE, "%s %s", T(S_HOME_UPTIME), up);
-            pills[pillCount].text = strdup(pill); pills[pillCount].col = kGreen; pillCount++;
-        }
-        if (xr.serverCount > 0) {
-            _snprintf_s(pill, sizeof(pill), _TRUNCATE, "%d %s", xr.serverCount, T(S_HOME_SERVERS));
+            char upr[32]; HomeFormatUptime(xr.uptimeMs, upr, sizeof(upr));
+            _snprintf_s(pill, sizeof(pill), _TRUNCATE, "%s", upr);
             pills[pillCount].text = strdup(pill); pills[pillCount].col = kMuted; pillCount++;
         }
-        if (xr.version[0]) {
-            char ver[48]; snprintf(ver, sizeof(ver), "Xray %s", WToUtf8(xr.version).c_str());
-            pills[pillCount].text = strdup(ver); pills[pillCount].col = kMuted; pillCount++;
-        }
+        pills[pillCount].text = strdup(down); pills[pillCount].col = kMuted; pillCount++;
+
         float widths[3];
         for (int i = 0; i < pillCount; ++i) {
-            widths[i] = font->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0.0f, pills[i].text).x + 22.0f;
+            widths[i] = font->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0.0f, pills[i].text).x + 24.0f;
             totalW += widths[i];
         }
         if (pillCount > 1) totalW += gap * (pillCount - 1);
-        float px = rowStart.x + (availW - totalW) * 0.5f;
-        const float pillH = fs * 0.85f + 10.0f;
+        float px = centerX - totalW * 0.5f;
+        const float pillH = fs * 0.85f + 12.0f;
         for (int i = 0; i < pillCount; ++i) {
             ImVec2 pmin(px, rowStart.y), pmax(px + widths[i], rowStart.y + pillH);
             dl->AddRectFilled(pmin, pmax, kFrame, pillH * 0.5f);
-            dl->AddText(font, fs * 0.85f, ImVec2(px + 11.0f, rowStart.y + 5.0f), pills[i].col, pills[i].text);
+            dl->AddText(font, fs * 0.85f, ImVec2(px + 12.0f, rowStart.y + 6.0f), pills[i].col, pills[i].text);
             px += widths[i] + gap;
             free((void*)pills[i].text);
         }
-        ImGui::Dummy(ImVec2(0, pillH + fs * 0.7f));
+        ImGui::Dummy(ImVec2(0, pillH + fs * 0.9f));
     }
 
-    // ---- Subscription card ----------------------------------------------------
+    // ---- Subscription card (mockup: header, sync line, big GB bar, thanks) ---
     {
-        const float cardH = fs * 4.6f + 34.0f;
-        ImVec2 pos(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y);
-        dl->AddRectFilled(pos, ImVec2(pos.x + availW, pos.y + cardH), kCard, kDsgRadius);
-        dl->AddRect(pos, ImVec2(pos.x + availW, pos.y + cardH), kBorder, kDsgRadius, 0, 1.0f);
         const float padX = 16.0f;
+        const float headH = fs * 1.25f;
+        const float subH = fs * 1.45f;
+        const float bigBarH = fs * 1.6f + 26.0f;
+        const float thanksH = fs * 2.5f;
+        const float expH = fs * 1.5f;
+        const float cardH = 14.0f + headH + subH + bigBarH + thanksH + expH + 12.0f;
+        ImVec2 pos(colX, ImGui::GetCursorScreenPos().y);
+        dl->AddRectFilled(pos, ImVec2(pos.x + colW, pos.y + cardH), kCard, kDsgRadius + 2.0f);
+        dl->AddRect(pos, ImVec2(pos.x + colW, pos.y + cardH), kBorder, kDsgRadius + 2.0f, 0, 1.0f);
         float y = pos.y + 14.0f;
-        dl->AddText(font, fs * 0.82f, ImVec2(pos.x + padX, y), kMuted, T(S_HOME_SUB));
-        y += fs * 1.35f;
 
-        char usedStr[32], limStr[32];
-        HomeFormatBytes(xr.trafficUsedBytes, usedStr, sizeof(usedStr));
-        const bool hasLimit = xr.trafficLimitBytes > 0;
-        if (hasLimit) HomeFormatBytes(xr.trafficLimitBytes, limStr, sizeof(limStr));
-
-        // usage bar
-        const float barH = 8.0f;
-        const float barW = availW - padX * 2.0f;
-        ImVec2 bmin(pos.x + padX, y + fs * 1.15f), bmax(bmin.x + barW, bmin.y + barH);
-        dl->AddRectFilled(bmin, bmax, kFrame, barH * 0.5f);
-        float ratio = 0.0f;
-        if (hasLimit && xr.trafficUsedBytes > 0) {
-            ratio = (float)((double)xr.trafficUsedBytes / (double)xr.trafficLimitBytes);
-            if (ratio > 1.0f) ratio = 1.0f;
+        // header row: chevron + profile name, refresh + dots on the right
+        const ImVec2 chevCenter(pos.x + padX + 7.0f, y + headH * 0.5f);
+        HomeDrawChevron(dl, chevCenter, fs * 0.42f, kMuted);
+        std::string profName = WToUtf8(g_activeProfile);
+        if (profName.empty()) profName = "PEC";
+        dl->AddText(font, fs * 1.08f, ImVec2(pos.x + padX + 22.0f, y + (headH - fs * 1.08f) * 0.5f),
+            kText, profName.c_str());
+        const float dotsX = pos.x + colW - padX;
+        const ImVec2 rrc(dotsX - fs * 1.15f, y + headH * 0.5f);
+        HomeDrawRefresh(dl, rrc, fs * 0.42f, g_isSyncing ? kGreen : kMuted, refreshSpin);
+        for (int i = 0; i < 3; ++i)
+            dl->AddCircleFilled(ImVec2(dotsX - 2.0f - (float)i * 7.0f, y + headH * 0.5f), 1.8f, kFaint, 0);
+        ImGui::Dummy(ImVec2(0, headH));
+        {
+            const ImVec2 mp = ImGui::GetMousePos();
+            const float rr = fs * 0.42f + 7.0f;
+            const bool overRefresh = mp.x > 0 &&
+                (mp.x - rrc.x) * (mp.x - rrc.x) + (mp.y - rrc.y) * (mp.y - rrc.y) <= rr * rr;
+            if (overRefresh) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (overRefresh && ImGui::IsMouseClicked(0)) PecSyncTriggerNow();
         }
-        if (ratio > 0.01f) {
-            ImVec2 fmax(bmin.x + barW * ratio, bmax.y);
-            ImU32 fill = ratio > 0.9f ? kAmber : kGreen;
-            dl->AddRectFilled(bmin, fmax, fill, barH * 0.5f);
+
+        // sync line: "автообновление 1ч · обновлено HH:MM:SS"
+        {
+            char syncLine[128];
+            if (g_lastSyncTime.wYear > 0) {
+                _snprintf_s(syncLine, sizeof(syncLine), _TRUNCATE, "%s \xc2\xb7 %s %02d:%02d:%02d",
+                    T(S_HOME_AUTOUPDATE), T(S_HOME_UPDATED),
+                    g_lastSyncTime.wHour, g_lastSyncTime.wMinute, g_lastSyncTime.wSecond);
+            } else {
+                _snprintf_s(syncLine, sizeof(syncLine), _TRUNCATE, "%s", T(S_HOME_AUTOUPDATE));
+            }
+            dl->AddText(font, fs * 0.8f, ImVec2(pos.x + padX, y + (subH - fs * 0.8f) * 0.5f),
+                kFaint, syncLine);
+            y += subH;
         }
-        char usageLine[96];
-        if (hasLimit)
-            _snprintf_s(usageLine, sizeof(usageLine), _TRUNCATE, "%s %s / %s", T(S_HOME_USAGE), usedStr, limStr);
-        else
-            _snprintf_s(usageLine, sizeof(usageLine), _TRUNCATE, "%s %s", T(S_HOME_USAGE), usedStr);
-        dl->AddText(font, fs * 0.9f, ImVec2(pos.x + padX, y), kText, usageLine);
-        y += fs * 1.15f + barH + 8.0f;
 
-        wchar_t expW[40];
-        HomeFormatExpiry(xr.expireAt, expW, 40);
-        char expLine[128];
-        if (expW[0])
-            _snprintf_s(expLine, sizeof(expLine), _TRUNCATE, "%s%s", T(S_HOME_EXPIRES), WToUtf8(expW).c_str());
-        else
-            _snprintf_s(expLine, sizeof(expLine), _TRUNCATE, "%s", T(S_HOME_NOEXPIRE));
-        dl->AddText(font, fs * 0.85f, ImVec2(pos.x + padX, y), kMuted, expLine);
+        // big centered used-GB inside a rounded frame bar with thin progress fill
+        {
+            char usedStr[32], limStr[32];
+            HomeFormatBytes(xr.trafficUsedBytes, usedStr, sizeof(usedStr));
+            const bool hasLimit = xr.trafficLimitBytes > 0;
+            if (hasLimit) HomeFormatBytes(xr.trafficLimitBytes, limStr, sizeof(limStr));
 
-        ImGui::Dummy(ImVec2(0, cardH + fs * 0.7f));
+            ImVec2 bmin(pos.x + padX, y + 4.0f);
+            ImVec2 bmax(pos.x + colW - padX, bmin.y + bigBarH - 10.0f);
+            dl->AddRectFilled(bmin, bmax, kFrame, (bmax.y - bmin.y) * 0.5f);
+            float ratio = 0.0f;
+            if (hasLimit && xr.trafficUsedBytes > 0) {
+                ratio = (float)((double)xr.trafficUsedBytes / (double)xr.trafficLimitBytes);
+                if (ratio > 1.0f) ratio = 1.0f;
+            }
+            if (ratio > 0.003f) {
+                // thin progress fill along the bottom inside edge of the bar
+                const float fh = 3.0f;
+                float inset = (bmax.y - bmin.y) * 0.5f;
+                ImVec2 fmin(bmin.x + inset, bmax.y - inset - fh);
+                ImVec2 fmax(bmin.x + inset + (bmax.x - bmin.x - inset * 2.0f) * ratio, bmax.y - inset);
+                ImU32 fill = ratio > 0.9f ? kAmber : kGreen;
+                dl->AddRectFilled(fmin, fmax, fill, fh * 0.5f);
+            }
+            char bigLine[64];
+            if (hasLimit)
+                _snprintf_s(bigLine, sizeof(bigLine), _TRUNCATE, "%s / %s", usedStr, limStr);
+            else
+                _snprintf_s(bigLine, sizeof(bigLine), _TRUNCATE, "%s", usedStr);
+            float bigFs = fs * 1.55f;
+            ImVec2 ts = font->CalcTextSizeA(bigFs, FLT_MAX, 0.0f, bigLine);
+            dl->AddText(font, bigFs, ImVec2((bmin.x + bmax.x) * 0.5f - ts.x * 0.5f,
+                (bmin.y + bmax.y) * 0.5f - ts.y * 0.5f), kText, bigLine);
+            y += bigBarH;
+        }
+
+        // thank-you + support lines (centered, faint)
+        {
+            const char* thanks = T(S_HOME_THANKS);
+            char sup[96];
+            _snprintf_s(sup, sizeof(sup), _TRUNCATE, "%s", T(S_HOME_SUPPORT));
+            ImVec2 ts = font->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0.0f, thanks);
+            ImVec2 ss = font->CalcTextSizeA(fs * 0.8f, FLT_MAX, 0.0f, sup);
+            dl->AddText(font, fs * 0.85f, ImVec2(pos.x + (colW - ts.x) * 0.5f, y + 2.0f), kMuted, thanks);
+            dl->AddText(font, fs * 0.8f, ImVec2(pos.x + (colW - ss.x) * 0.5f, y + fs * 1.2f), kFaint, sup);
+            y += thanksH;
+        }
+
+        // expiry line (centered)
+        {
+            wchar_t expW[40];
+            HomeFormatExpiry(xr.expireAt, expW, 40);
+            char expLine[128];
+            if (expW[0])
+                _snprintf_s(expLine, sizeof(expLine), _TRUNCATE, "%s %s", T(S_HOME_EXPIRES), WToUtf8(expW).c_str());
+            else
+                _snprintf_s(expLine, sizeof(expLine), _TRUNCATE, "%s", T(S_HOME_NOEXPIRE));
+            ImVec2 ts = font->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0.0f, expLine);
+            dl->AddText(font, fs * 0.85f, ImVec2(pos.x + (colW - ts.x) * 0.5f,
+                pos.y + cardH - expH + (expH - fs * 0.85f) * 0.5f), kMuted, expLine);
+        }
+
+        ImGui::Dummy(ImVec2(0, cardH + fs * 0.9f));
     }
 
     // ---- Server rows -----------------------------------------------------------
@@ -3104,20 +3245,25 @@ static void RenderOverviewTab()
         const float rowGap = 8.0f;
         for (int i = 0; i < xr.serverCount; ++i) {
             const PecXrayServer& srv = xr.servers[i];
-            ImVec2 pos(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y);
+            ImVec2 pos(colX, ImGui::GetCursorScreenPos().y);
             const bool selected = (i == g_homeSel);
-            dl->AddRectFilled(pos, ImVec2(pos.x + availW, pos.y + rowH), kCard, kDsgRadius);
-            dl->AddRect(pos, ImVec2(pos.x + availW, pos.y + rowH),
+            dl->AddRectFilled(pos, ImVec2(pos.x + colW, pos.y + rowH), kCard, kDsgRadius);
+            dl->AddRect(pos, ImVec2(pos.x + colW, pos.y + rowH),
                 selected ? kGreen : kBorder, kDsgRadius, 0, selected ? 1.6f : 1.0f);
 
             HomeDrawFlag(dl, ImVec2(pos.x + 30.0f, pos.y + rowH * 0.5f), HomeDetectFlag(srv.name));
 
+            // Mockup shows only the country name: drop a leading "XX " country
+            // code prefix (e.g. "DE Frankfurt") from the title.
             std::string nameU8 = WToUtf8(srv.name);
+            if (nameU8.size() > 3 && isupper((unsigned char)nameU8[0]) &&
+                isupper((unsigned char)nameU8[1]) && nameU8[2] == ' ')
+                nameU8.erase(0, 3);
             dl->AddText(font, fs * 1.02f, ImVec2(pos.x + 52.0f, pos.y + 11.0f), kText, nameU8.c_str());
             std::string metaU8 = srv.meta[0] ? WToUtf8(srv.meta) : std::string(T(S_HOME_SERVERS));
             dl->AddText(font, fs * 0.78f, ImVec2(pos.x + 52.0f, pos.y + 32.0f), kMuted, metaU8.c_str());
 
-            float rightEdge = pos.x + availW - 16.0f;
+            float rightEdge = pos.x + colW - 16.0f;
             if (i == 0) {
                 const char* tag = T(S_HOME_PRIMARY);
                 float tw = font->CalcTextSizeA(fs * 0.72f, FLT_MAX, 0.0f, tag).x;
@@ -3142,15 +3288,44 @@ static void RenderOverviewTab()
     } else {
         const char* msg = xr.reason[0] ? XrayReasonText(xr.reason) : T(S_HOME_WAITING);
         dl->AddText(font, fs * 0.9f,
-            ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y), kMuted, msg);
+            ImVec2(colX, ImGui::GetCursorScreenPos().y), kMuted, msg);
         ImGui::Dummy(ImVec2(0, fs * 1.4f));
     }
 
-    // ---- Footer: sync status ----------------------------------------------------
-    ImGui::Dummy(ImVec2(0, fs * 0.6f));
-    dl->AddText(font, fs * 0.8f, ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y),
-        kFaint, WToUtf8(syncStatus).c_str());
-    ImGui::Dummy(ImVec2(0, fs * 1.1f));
+    // ---- Bottom tab bar (mockup: home / router / settings pill) --------------
+    {
+        ImGui::Dummy(ImVec2(0, fs * 0.9f));
+        const float barH = fs * 2.3f;
+        const float itemW = 64.0f;
+        const float barW = itemW * 3.0f + 12.0f;
+        ImVec2 bmin(centerX - barW * 0.5f, ImGui::GetCursorScreenPos().y);
+        ImVec2 bmax(bmin.x + barW, bmin.y + barH);
+        dl->AddRectFilled(bmin, bmax, kCard, barH * 0.5f);
+        dl->AddRect(bmin, bmax, kBorder, barH * 0.5f, 0, 1.0f);
+
+        struct { const char* glyph; int tab; } tabs[3] = {
+            { "\xe2\x8c\x82", 0 },  // ⌂ home
+            { "\xf0\x9f\x94\x80", 4 },  // 🔀 router -> connections
+            { "\xe2\x9a\x99", 6 },  // ⚙ settings
+        };
+        ImGui::Dummy(ImVec2(0, barH));
+        const ImVec2 mp = ImGui::GetMousePos();
+        for (int i = 0; i < 3; ++i) {
+            const float ix = bmin.x + 6.0f + itemW * (float)i + itemW * 0.5f;
+            const ImVec2 ic(ix, (bmin.y + bmax.y) * 0.5f);
+            const bool active = (g_activeTab == tabs[i].tab);
+            if (active)
+                dl->AddCircleFilled(ic, fs * 1.05f, kFrame, 0);
+            ImVec2 ts = font->CalcTextSizeA(fs * 1.05f, FLT_MAX, 0.0f, tabs[i].glyph);
+            dl->AddText(font, fs * 1.05f, ImVec2(ic.x - ts.x * 0.5f, ic.y - ts.y * 0.5f),
+                active ? kText : kMuted, tabs[i].glyph);
+            if (mp.x > 0 && fabs(mp.x - ic.x) <= itemW * 0.5f && fabs(mp.y - ic.y) <= barH * 0.5f) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsMouseClicked(0)) g_activeTab = tabs[i].tab;
+            }
+        }
+        ImGui::Dummy(ImVec2(0, fs * 0.6f));
+    }
     (void)kCanvas;
 }
 
@@ -3475,8 +3650,12 @@ static void RenderTabs()
     const float railW = 200.0f;
     const float gap = 14.0f;
 
-    RenderSidebar();
-    ImGui::SameLine(0, gap);
+    // MOCKUP-UI-2: home (tab 0) renders full-width without the rail; the mockup
+    // bottom tab bar inside the page provides navigation from there.
+    if (g_activeTab != 0) {
+        RenderSidebar();
+        ImGui::SameLine(0, gap);
+    }
 
     ImGui::BeginChild("pecPageContent", ImVec2(ImGui::GetContentRegionAvail().x, 0),
         ImGuiChildFlags_None, ImGuiWindowFlags_None);
@@ -4417,7 +4596,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         // MOCKUP-UI-1: the blue hero banner is gone — the mockup home page owns
         // the top of the viewport. RenderHero() stays for reference only.
         (void)RenderHero;
-        RenderHeader();
+        // MOCKUP-UI-2: the home tab owns the whole viewport — no header strip,
+        // no sidebar rail (the mockup has neither). Other pages keep the shell.
+        if (g_activeTab != 0) RenderHeader();
         ImGui::Spacing();
         RenderTabs();
 

@@ -88,6 +88,9 @@ enum {
     S_HOME_TITLE, S_HOME_CONNECTED, S_HOME_STOPPED, S_HOME_WAITING,
     S_HOME_UPTIME, S_HOME_SERVERS, S_HOME_SUB, S_HOME_USAGE, S_HOME_EXPIRES,
     S_HOME_NOEXPIRE, S_HOME_PRIMARY,
+    /* MOCKUP-UI-2: full-page mockup parity (check row, sub card, tab bar) */
+    S_HOME_CHECK, S_HOME_AUTOUPDATE, S_HOME_UPDATED, S_HOME_THANKS,
+    S_HOME_SUPPORT, S_HOME_RATES,
     S_COUNT
 };
 
@@ -423,6 +426,12 @@ static const wchar_t* const g_strings[S_COUNT][3] = {
     /* S_HOME_EXPIRES          */ { L"Истекает: ", L"Expires: ", L"到期: " },
     /* S_HOME_NOEXPIRE         */ { L"Бессрочная", L"No expiry", L"无期限" },
     /* S_HOME_PRIMARY          */ { L"основной", L"primary", L"主节点" },
+    /* S_HOME_CHECK            */ { L"Проверить подключение", L"Check connection", L"检查连接" },
+    /* S_HOME_AUTOUPDATE       */ { L"автообновление 1ч", L"auto-refresh 1h", L"自动刷新 1小时" },
+    /* S_HOME_UPDATED          */ { L"обновлено", L"updated", L"更新于" },
+    /* S_HOME_THANKS           */ { L"Спасибо, что вы с нами!", L"Thank you for being with us!", L"感谢您的支持！" },
+    /* S_HOME_SUPPORT          */ { L"Тех. поддержка:", L"Support:", L"技术支持:" },
+    /* S_HOME_RATES            */ { L"скорость", L"speed", L"速度" },
 };
 
 #ifdef __cplusplus
