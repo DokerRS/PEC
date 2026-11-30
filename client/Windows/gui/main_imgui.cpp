@@ -2259,6 +2259,11 @@ static void RenderProxiesTab()
 
     ImGui::Spacing();
 
+    // XRAY-SUBSERVERS-UI-1: rendered before the table on purpose — the proxies
+    // table below consumes all remaining height (ScrollY), so anything after it
+    // falls outside the visible area.
+    RenderSubscriptionServersSection();
+
     // Table of proxies
     ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_BordersOuterH |
                                  ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
@@ -2359,8 +2364,6 @@ static void RenderProxiesTab()
         }
         ImGui::EndTable();
     }
-
-    RenderSubscriptionServersSection();
 
     if (ImGui::BeginPopupModal("DeleteProxyConfirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("%s", T(S_CONFIRM_DEL_PROXY_MSG));
