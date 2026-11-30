@@ -17,6 +17,7 @@ import {
   DEFAULT_XRAY_RUNTIME_SETTINGS,
 } from "../src/xrayRuntime.js";
 import { createXrayRuntimeRouter } from "../src/routes/xrayRuntimeRoutes.js";
+import { createTokenAuthMiddleware, isPublicApiPath } from "../src/middleware/security.js";
 import { getXrayRuntimeSettingsPath } from "../src/storage.js";
 import { getBinaryCacheDir, isValidXrayVersion, getCachedXrayBinary, deleteCachedXrayBinary, type XrayBinaryMeta } from "../src/xrayBinaries.js";
 import { TEST_TOKEN, TEST_ADMIN_TOKEN } from "./helpers/setup.js";
@@ -33,6 +34,15 @@ function resetStore() {
 function buildApp() {
   const app = express();
   app.use(express.json());
+  // Mirrors server.ts: the server-wide admin gate runs BEFORE the routers and
+  // must let the fleet-only download route through (isPublicApiPath). Without
+  // this layer the production 401 ("X-ADMIN-TOKEN required") is invisible to
+  // the router-level tests.
+  const adminAuth = createTokenAuthMiddleware(() => TEST_ADMIN_TOKEN, "x-admin-token");
+  app.use("/api", (req: any, res: any, next: any) => {
+    if (isPublicApiPath(req.path)) return next();
+    return adminAuth(req, res, next);
+  });
   app.use("/api/xray-runtime", createXrayRuntimeRouter((req: any, res: any, next: any) => {
     const token = req.headers["x-admin-token"];
     if (token && token === TEST_ADMIN_TOKEN) return next();

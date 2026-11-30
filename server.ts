@@ -5,7 +5,7 @@ import path from "node:path";
 import { ensureKeyExists, packageExtension } from "./src/packager.js";
 import { startScheduler, stopScheduler } from "./src/scheduler.js";
 import { atomicWriteCreds, ensureCredsStore, getCredsStorePath } from "./src/rotate.js";
-import { securityHeadersMiddleware, safeCorsMiddleware, createTokenAuthMiddleware, resolveAdminToken } from "./src/middleware/security.js";
+import { securityHeadersMiddleware, safeCorsMiddleware, createTokenAuthMiddleware, resolveAdminToken, isPublicApiPath } from "./src/middleware/security.js";
 import { createCredsRouter } from "./src/routes/credsRoutes.js";
 import { createRoutingRouter } from "./src/routes/routingRoutes.js";
 import { createInstancesRouter } from "./src/routes/instancesRoutes.js";
@@ -232,18 +232,10 @@ app.use(["/api/sync", "/api/app/sync"], (req: Request, res: Response, next: Next
   }
   next();
 });
-const PUBLIC_API_PATHS = new Set([
-  "/ip-echo",
-  "/sync",
-  "/app/sync",
-  "/auth/status",
-  "/auth/setup-verify",
-  "/auth/setup-credentials",
-  "/auth/login",
-  "/auth/session",
-]);
+// The whitelist lives in the security module so route tests can mount the very
+// same predicate (see isPublicApiPath). req.path here is relative to "/api".
 app.use("/api", (req: Request, res: Response, next: NextFunction) => {
-  if (PUBLIC_API_PATHS.has(req.path) || req.path.startsWith("/releases/download/")) {
+  if (isPublicApiPath(req.path)) {
     return next();
   }
   return adminAuth(req, res, next);
