@@ -2293,54 +2293,10 @@ static void RenderSettingsTab()
         return MockupToggle(tgPos, on);
     };
 
-    // ---- Section: appearance (theme preview cards) --------------------------
-    MockupSectionLabel(T(S_ST_SEC_APPEARANCE));
-    {
-        const bool isLight = (g_profile.theme.hasTheme == 1) &&
-            (_wcsicmp(g_profile.theme.mode, L"light") == 0);
-        const float cardH = fs * 6.2f, gap = fs * 0.9f;
-        const float cardW = (W - gap) * 0.5f;
-        ImVec2 p = ImGui::GetCursorScreenPos();
-        const ImVec2 mp = ImGui::GetMousePos();
-        const char* titles[2] = { T(S_ST_THEME_DARK), T(S_ST_THEME_LIGHT) };
-        const char* subs[2] = { T(S_ST_THEME_DARK_SUB), T(S_ST_THEME_LIGHT_SUB) };
-        for (int i = 0; i < 2; i++) {
-            float x = p.x + (cardW + gap) * (float)i;
-            ImVec2 cmin(x, p.y), cmax(x + cardW, p.y + cardH);
-            const bool selected = (i == 1) ? isLight : !isLight;
-            const bool hovered = mp.x >= cmin.x && mp.x <= cmax.x && mp.y >= cmin.y && mp.y <= cmax.y;
-            dl->AddRectFilled(cmin, cmax, kMkCard, 12.0f);
-            dl->AddRect(cmin, cmax, selected ? IM_COL32(232, 232, 232, 190) : kMkBorder,
-                12.0f, 0, selected ? 2.0f : 1.0f);
-            // mini window preview: title bar + body
-            const float pad = fs * 0.9f;
-            ImVec2 wmin(cmin.x + pad, cmin.y + pad);
-            ImVec2 wmax(cmax.x - pad, cmin.y + cardH * 0.52f);
-            const ImU32 prevBg = (i == 0) ? IM_COL32(26, 26, 26, 255) : IM_COL32(238, 238, 238, 255);
-            const ImU32 prevBar = (i == 0) ? IM_COL32(46, 46, 46, 255) : IM_COL32(214, 214, 214, 255);
-            dl->AddRectFilled(wmin, wmax, prevBg, 6.0f);
-            dl->AddRectFilled(wmin, ImVec2(wmax.x, wmin.y + (wmax.y - wmin.y) * 0.35f), prevBar, 6.0f);
-            dl->AddCircleFilled(ImVec2(wmin.x + 8.0f, wmin.y + (wmax.y - wmin.y) * 0.175f), 2.5f,
-                (i == 0) ? kMkMuted : IM_COL32(120, 120, 120, 255), 0);
-            MockupRowText(dl, font, fs, cmin.x + pad, cmin.y + cardH * 0.56f, cardH * 0.44f, titles[i], subs[i]);
-            if (selected) {
-                const ImVec2 cc(cmax.x - fs * 1.1f, cmin.y + fs * 1.1f);
-                dl->AddCircleFilled(cc, fs * 0.5f, kMkAccent, 0);
-                dl->AddLine(ImVec2(cc.x - fs * 0.24f, cc.y), ImVec2(cc.x - fs * 0.05f, cc.y + fs * 0.2f), IM_COL32(26, 26, 26, 255), 1.8f);
-                dl->AddLine(ImVec2(cc.x - fs * 0.05f, cc.y + fs * 0.2f), ImVec2(cc.x + fs * 0.26f, cc.y - fs * 0.18f), IM_COL32(26, 26, 26, 255), 1.8f);
-            }
-            if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            if (hovered && ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-                ProfileLock lock;
-                wcsncpy_s(g_profile.theme.mode, 32, (i == 1) ? L"light" : L"dark", _TRUNCATE);
-                g_profile.theme.hasTheme = 1;
-                SaveProfile();
-                ApplyProfileTheme(&g_profile);
-            }
-        }
-        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + cardH));
-        ImGui::Dummy(ImVec2(W, fs * 0.9f));
-    }
+    // MOCKUP-UI-8: the mockup's "ОФОРМЛЕНИЕ / Тёмная-Светлая" theme cards were
+    // decorative mockup content, not PEC functionality -- light mode does not
+    // exist in this client, so the section is removed. Settings shows only the
+    // real app options below.
 
     // ---- Section: interface (language) --------------------------------------
     MockupSectionLabel(T(S_ST_SEC_INTERFACE));
@@ -2940,13 +2896,12 @@ static void RenderOverviewTab()
         const float headH = fs * 1.25f;
         const float subH = fs * 1.45f;
         const float bigBarH = fs * 1.6f + 26.0f;
-        const float thanksH = fs * 2.5f;
         const float expH = fs * 1.5f;
         // MOCKUP-UI-5: server rows are part of the card, separated by hairlines
         const float srvRowH = 52.0f;
         const int srvCount = (std::max)(0, xr.serverCount);
         const float srvBlockH = srvCount > 0 ? (fs * 0.7f + srvCount * srvRowH) : 0.0f;
-        const float cardH = 14.0f + headH + subH + bigBarH + thanksH + expH + srvBlockH + 12.0f;
+        const float cardH = 14.0f + headH + subH + bigBarH + expH + srvBlockH + 12.0f;
         ImVec2 pos(colX, ImGui::GetCursorScreenPos().y);
         dl->AddRectFilled(pos, ImVec2(pos.x + colW, pos.y + cardH), kCard, kDsgRadius + 2.0f);
         dl->AddRect(pos, ImVec2(pos.x + colW, pos.y + cardH), kBorder, kDsgRadius + 2.0f, 0, 1.0f);
@@ -3027,16 +2982,11 @@ static void RenderOverviewTab()
             y += bigBarH;
         }
 
-        // thank-you + support lines (centered, faint)
+        // thank-you + support lines: MOCKUP-UI-8 removed. They were decorative
+        // mockup content ("Спасибо, что вы с нами!", "Тех. поддержка:") with no
+        // backing PEC functionality; real data (traffic, expiry) stays.
         {
-            const char* thanks = T(S_HOME_THANKS);
-            char sup[96];
-            _snprintf_s(sup, sizeof(sup), _TRUNCATE, "%s", T(S_HOME_SUPPORT));
-            ImVec2 ts = font->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0.0f, thanks);
-            ImVec2 ss = font->CalcTextSizeA(fs * 0.8f, FLT_MAX, 0.0f, sup);
-            dl->AddText(font, fs * 0.85f, ImVec2(pos.x + (colW - ts.x) * 0.5f, y + 2.0f), kMuted, thanks);
-            dl->AddText(font, fs * 0.8f, ImVec2(pos.x + (colW - ss.x) * 0.5f, y + fs * 1.2f), kFaint, sup);
-            y += thanksH;
+            y += 0.0f;
         }
 
         // expiry line (centered)
@@ -3422,8 +3372,9 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_GETMINMAXINFO: {
         MINMAXINFO* mmi = (MINMAXINFO*)lParam;
         float scale = g_dpiScale > 0.1f ? g_dpiScale : 1.0f;
-        mmi->ptMinTrackSize.x = (LONG)(720 * scale);
-        mmi->ptMinTrackSize.y = (LONG)(480 * scale);
+        // MOCKUP-UI-8: portrait mockup window — allow narrow widths.
+        mmi->ptMinTrackSize.x = (LONG)(480 * scale);
+        mmi->ptMinTrackSize.y = (LONG)(560 * scale);
         return 0;
     }
 
@@ -4068,12 +4019,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     wc.lpszClassName = L"PECAppImGuiMainWnd";
     RegisterClassExW(&wc);
 
-    // Initial window dimensions (restored from profile/registry or 1040x680 default, WIN-11)
-    int winW = 1040;
-    int winH = 680;
+    // Initial window dimensions (WIN-11). MOCKUP-UI-8: the user mockups are a
+    // narrow PORTRAIT window (~640x840), so that is the default now. A stale
+    // landscape geometry saved in the registry by old builds is discarded —
+    // only portrait-shaped saved sizes are restored.
+    int winW = 640;
+    int winH = 840;
     int posX = (GetSystemMetrics(SM_CXSCREEN) - winW) / 2;
     int posY = (GetSystemMetrics(SM_CYSCREEN) - winH) / 2;
-    if (!LoadWindowGeometry(posX, posY, winW, winH)) {
+    if (LoadWindowGeometry(posX, posY, winW, winH) && winW > 760) {
+        winW = 640;
+        winH = 840;
+        posX = (GetSystemMetrics(SM_CXSCREEN) - winW) / 2;
+        posY = (GetSystemMetrics(SM_CYSCREEN) - winH) / 2;
+    }
+    {
         RECT wa;
         if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0)) {
             int maxW = (wa.right - wa.left) * 9 / 10;
