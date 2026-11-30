@@ -1330,25 +1330,39 @@ static void PageHeader(const char* title, const char* subtitle)
 }
 
 // Small framed stat tile: muted caption over a colored value line.
+// TILE-LAYOUT-FIX: the whole tile is painted through the draw list and the
+// item is reserved with Dummy(). The old version teleported the cursor with
+// SetCursorScreenPos, but SameLine() re-anchors to the *last text item*'s
+// bounding box, so every following tile started where the previous value
+// text ended (diagonal cascading overlap).
 static void MiniTile(const char* label, const char* value, ImVec4 valueCol, float w, float h = 48.0f)
 {
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(PecTheme::FrameBg), 7.0f);
     dl->AddRect(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(PecTheme::BorderLight), 7.0f, 0, 1.0f);
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 10, p.y + 6));
-    ImGui::PushStyleColor(ImGuiCol_Text, PecTheme::TextMuted);
-    ImGui::SetWindowFontScale(0.72f);
-    ImGui::TextUnformatted(label);
-    ImGui::SetWindowFontScale(0.95f);
-    ImGui::PopStyleColor();
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 10, p.y + 24));
-    ImGui::PushStyleColor(ImGuiCol_Text, valueCol);
-    ImGui::SetWindowFontScale(0.95f);
-    ImGui::TextUnformatted(value);
-    ImGui::SetWindowFontScale(1.0f);
-    ImGui::PopStyleColor();
-    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    dl->PushClipRect(ImVec2(p.x + 1, p.y + 1), ImVec2(p.x + w - 1, p.y + h - 1), true);
+    dl->AddText(font, fs * 0.72f, ImVec2(p.x + 10, p.y + 7), ImGui::GetColorU32(PecTheme::TextMuted), label);
+    dl->AddText(font, fs * 0.95f, ImVec2(p.x + 10, p.y + 24), ImGui::GetColorU32(valueCol), value);
+    dl->PopClipRect();
+    ImGui::Dummy(ImVec2(w, h));
+}
+
+// A responsive row of up to 4 stat tiles: 4 columns when each tile is at
+// least minTileW wide, otherwise two tiles per row.
+struct TileDef { const char* label; const char* value; ImVec4 col; };
+static void MiniTileRow(const TileDef* tiles, int count, float availW, float spacing, float minTileW)
+{
+    int cols = 4;
+    float tileW = (availW - spacing * 3.0f) / 4.0f;
+    if (tileW < minTileW) { cols = 2; tileW = (availW - spacing) * 0.5f; }
+    for (int i = 0; i < count; ++i) {
+        MiniTile(tiles[i].label, tiles[i].value, tiles[i].col, tileW);
+        if ((i % cols) != cols - 1) ImGui::SameLine(0, spacing);
+        else if (i != count - 1) ImGui::Dummy(ImVec2(0, 4));
+    }
 }
 
 static void RenderHeader()
@@ -2830,10 +2844,6 @@ static void RenderOverviewTab()
 
     // ---- Stat tile row -------------------------------------------------------
     {
-        float tileW = (availW - spacing * 3.0f) * 0.25f;
-        bool fourCols = (tileW >= 150.0f);
-        if (!fourCols) tileW = (availW - spacing) * 0.5f;
-
         // Tile 1: sync
         char syncVal[64];
         if (g_isSyncing) snprintf(syncVal, sizeof(syncVal), "%s", T(S_STATUS_SYNCING));
@@ -2843,19 +2853,12 @@ static void RenderOverviewTab()
         ImVec4 syncCol = g_isSyncing ? PecTheme::HoverAccent
                         : (g_lastSyncError != 0 ? PecTheme::DangerRed
                         : (g_syncEverSucceeded ? PecTheme::SuccessDirect : PecTheme::TextMuted));
-        MiniTile(T(S_OV_SYNC), syncVal, syncCol, fourCols ? tileW : availW);
-        if (fourCols) ImGui::SameLine(0, spacing);
 
         // Tile 2: subscription servers
         char srvVal[64];
         if (xr.enabled && xr.serverCount > 0) snprintf(srvVal, sizeof(srvVal), "%d", xr.serverCount);
         else if (xr.reason[0]) snprintf(srvVal, sizeof(srvVal), "%s", XrayReasonText(xr.reason));
         else snprintf(srvVal, sizeof(srvVal), "%s", T(S_OV_IDLE));
-        MiniTile(T(S_OV_SUB), srvVal,
-            (xr.enabled && xr.serverCount > 0) ? PecTheme::SuccessDirect : PecTheme::TextMuted,
-            fourCols ? tileW : tileW);
-        if (fourCols) ImGui::SameLine(0, spacing);
-        else { ImGui::Spacing(); tileW = (availW - spacing) * 0.5f; }
 
         // Tile 3: browser extension
         char extVal[96];
@@ -2863,20 +2866,21 @@ static void RenderOverviewTab()
             snprintf(extVal, sizeof(extVal), "%s", WToUtf8(g_pairedExt.browser[0] ? g_pairedExt.browser : L"chromium").c_str());
         else
             snprintf(extVal, sizeof(extVal), "%s", T(S_STATUS_WAIT_EXT));
-        MiniTile(T(S_OV_EXT), extVal,
-            g_pairedExt.paired ? PecTheme::SuccessDirect : PecTheme::TextMuted,
-            fourCols ? tileW : tileW);
-        if (fourCols) ImGui::SameLine(0, spacing);
-        else { ImGui::Spacing(); }
 
         // Tile 4: Xray core
         char coreVal[64];
         if (xr.running) snprintf(coreVal, sizeof(coreVal), "⚡ 127.0.0.1:%d", xr.socksPort);
         else if (xr.enabled) snprintf(coreVal, sizeof(coreVal), "%s", T(S_XRAY_STOPPED));
         else snprintf(coreVal, sizeof(coreVal), "%s", T(S_XRAY_OFF));
-        MiniTile(T(S_OV_XRAY), coreVal,
-            xr.running ? PecTheme::SuccessDirect : (xr.enabled ? PecTheme::WarningAlert : PecTheme::TextMuted),
-            fourCols ? tileW : (availW - spacing) * 0.5f);
+
+        const TileDef tiles[] = {
+            { T(S_OV_SYNC), syncVal, syncCol },
+            { T(S_OV_SUB), srvVal, (xr.enabled && xr.serverCount > 0) ? PecTheme::SuccessDirect : PecTheme::TextMuted },
+            { T(S_OV_EXT), extVal, g_pairedExt.paired ? PecTheme::SuccessDirect : PecTheme::TextMuted },
+            { T(S_OV_XRAY), coreVal, xr.running ? PecTheme::SuccessDirect : (xr.enabled ? PecTheme::WarningAlert : PecTheme::TextMuted) },
+        };
+        MiniTileRow(tiles, 4, availW, spacing, 150.0f);
+        // Last tile is a shortcut to the Xray page.
         if (ImGui::IsItemHovered() && (xr.enabled || xr.running)) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             if (ImGui::IsMouseClicked(0)) g_activeTab = 1;
@@ -3089,9 +3093,6 @@ static void RenderXrayPage()
 
     // ---- Tunnel endpoints as stat tiles ---------------------------------------
     {
-        float tileW = (availW - spacing * 3.0f) * 0.25f;
-        if (tileW < 130.0f) tileW = (availW - spacing) * 0.5f;
-        bool fourCols = (tileW >= 130.0f);
         char verBuf[48] = "—";
         if (xr.version[0]) snprintf(verBuf, sizeof(verBuf), "%s", WToUtf8(xr.version).c_str());
         char listenBuf[48];
@@ -3102,14 +3103,13 @@ static void RenderXrayPage()
         if (xr.running) snprintf(pidBuf, sizeof(pidBuf), "%lu", xr.procId);
         ImVec4 live = (xr.enabled || xr.running) ? PecTheme::TextPrimary : PecTheme::TextDisabled;
 
-        MiniTile(T(S_XRAY_VERSION), (xr.enabled || xr.running) ? verBuf : "—", live, fourCols ? tileW : availW);
-        if (fourCols) ImGui::SameLine(0, spacing);
-        MiniTile(T(S_XRAY_LISTEN), (xr.enabled || xr.running) ? listenBuf : "—", live, tileW);
-        if (fourCols) ImGui::SameLine(0, spacing);
-        MiniTile(T(S_XRAY_PORT), (xr.enabled || xr.running) ? socksBuf : "—", live, tileW);
-        if (fourCols) ImGui::SameLine(0, spacing);
-        MiniTile(T(S_XRAY_PID), pidBuf, xr.running ? PecTheme::SuccessDirect : PecTheme::TextDisabled,
-            fourCols ? tileW : (availW - spacing) * 0.5f);
+        const TileDef tiles[] = {
+            { T(S_XRAY_VERSION), (xr.enabled || xr.running) ? verBuf : "—", live },
+            { T(S_XRAY_LISTEN), (xr.enabled || xr.running) ? listenBuf : "—", live },
+            { T(S_XRAY_PORT), (xr.enabled || xr.running) ? socksBuf : "—", live },
+            { T(S_XRAY_PID), pidBuf, xr.running ? PecTheme::SuccessDirect : PecTheme::TextDisabled },
+        };
+        MiniTileRow(tiles, 4, availW, spacing, 130.0f);
         ImGui::Spacing();
         ImGui::Spacing();
     }
